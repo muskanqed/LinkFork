@@ -6,15 +6,48 @@ datasource db {
   provider = "mongodb"
   url      = env("DATABASE_URL")
 }
+ 
+enum PlanType {
+  FREE
+  PRO
+  BUSINESS
+}
+
+enum BillingInterval {
+  MONTHLY
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+  EXPIRED
+}
+
+enum BillingEventStatus {
+  PENDING
+  PROCESSED
+  FAILED
+  IGNORED
+}
 
 model User {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  name      String
-  email     String   @unique
-  password  String
-  urls      Url[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id               String         @id @default(auto()) @map("_id") @db.ObjectId
+  name             String
+  email            String         @unique
+  password         String
+  // Indexed without @unique in Prisma because MongoDB non-sparse unique indexes reject multiple null values
+  stripeCustomerId String?
+  urls             Url[]
+  subscriptions    Subscription[]
+  billingEvents    BillingEvent[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([stripeCustomerId])
 }
 
 model Url {
@@ -27,6 +60,8 @@ model Url {
   updatedAt   DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt(sort: Desc)])
 }
 
 model Click {
@@ -40,4 +75,55 @@ model Click {
   city        String?
 
   url Url @relation(fields: [urlId], references: [id])
+
+  @@index([urlId, createdAt])
+}
+
+model Subscription {
+  id                   String             @id @default(auto()) @map("_id") @db.ObjectId
+  userId               String             @db.ObjectId
+  plan                 PlanType
+  billingInterval      BillingInterval
+  status               SubscriptionStatus
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  cancelAtPeriodEnd    Boolean            @default(false)
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  isDevelopmentOnly    Boolean            @default(false)
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  stripePriceId        String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id])
+  billingEvents BillingEvent[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, status])
+  @@index([stripeSubscriptionId])
+  @@index([stripeCustomerId])
+}
+
+model BillingEvent {
+  id              String             @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String?            @db.ObjectId
+  subscriptionId  String?            @db.ObjectId
+  provider        String
+  providerEventId String
+  eventType       String
+  status          BillingEventStatus @default(PENDING)
+  payload         Json?
+  processedAt     DateTime?
+  createdAt       DateTime           @default(now())
+
+  user         User?         @relation(fields: [userId], references: [id])
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+
+  @@unique([provider, providerEventId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([subscriptionId])
 }

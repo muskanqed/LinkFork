@@ -5,6 +5,7 @@ const findByShortCode = async (shortCode) => {
         where: { shortCode },
         select: {
             id: true,
+            userId: true,
             originalUrl: true,
         },
     });

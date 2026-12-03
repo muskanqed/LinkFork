@@ -1,4 +1,5 @@
 const analyticsRepository = require("./analytics.repository");
+const billingService = require("../billing/billing.service");
 
 /**
  * Returns aggregated geographic click analytics for the authenticated user.
@@ -9,6 +10,8 @@ const getGeographicAnalytics = async (userId) => {
     error.statusCode = 401;
     throw error;
   }
+
+  await billingService.assertFeatureAccess(userId, "geographicAnalytics");
 
   const rows = await analyticsRepository.getGeographicClicksByUserId(userId);
 

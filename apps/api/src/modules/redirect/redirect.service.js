@@ -1,6 +1,7 @@
 const redirectRepository = require("./redirect.repository");
 const clickService = require("../clicks/click.service");
 const geoIPService = require("../geoip/geoip.service");
+const billingService = require("../billing/billing.service");
 
 const redirectUrl = async (shortCode, ipAddress) => {
     const url = await redirectRepository.findByShortCode(shortCode)
@@ -10,6 +11,8 @@ const redirectUrl = async (shortCode, ipAddress) => {
         error.statusCode = 404;
         throw error;
     }
+
+    await billingService.assertWithinMonthlyClickLimit(url.userId);
 
     const location = await geoIPService.lookupLocation(ipAddress)
 

@@ -1,6 +1,6 @@
 
 const { nanoid } = require("nanoid");
-const clickRepository = require("../clicks/click.repository")
+const billingService = require("../billing/billing.service");
 
 const urlRepository = require("./url.repository");
 const {
@@ -10,6 +10,8 @@ const {
 
 const createUrl = async (data, userId) => {
   const validatedData = createUrlSchema.parse(data);
+
+  await billingService.assertCanCreateUrl(userId);
 
   const shortCode = nanoid(7);
 
