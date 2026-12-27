@@ -328,7 +328,7 @@
 
 /* ─── Geographic Distribution ─────────────────────────────────────────── */
 .mapPlaceholder {
-  background-color: var(--secondary);
+  background-color: color-mix(in srgb, var(--muted) 8%, var(--card));
   border: 1px solid var(--border);
   border-radius: 8px;
   margin: 0.75rem 0 1rem;
@@ -339,26 +339,207 @@
   overflow: hidden;
 }
 
+.mapContinent {
+  fill: color-mix(in srgb, var(--muted) 22%, transparent);
+  stroke: color-mix(in srgb, var(--muted) 38%, transparent);
+  stroke-width: 0.8;
+}
+
 .countryList {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
+  max-height: 220px;
+  overflow-y: auto;
 }
 
 .countryRow {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
   font-size: 0.875rem;
+}
+
+.countryMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
 .countryName {
   color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.countryCode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.125rem 0.375rem;
+  border-radius: 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  background-color: color-mix(in srgb, var(--muted) 14%, transparent);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  line-height: 1.2;
 }
 
 .countryValue {
   font-weight: 600;
   color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.geoSkeletonMap {
+  height: 120px;
+  margin: 0.75rem 0 1rem;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--muted) 12%, transparent) 25%,
+    color-mix(in srgb, var(--muted) 22%, transparent) 50%,
+    color-mix(in srgb, var(--muted) 12%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: geoShimmer 1.5s infinite;
+}
+
+.geoSkeletonList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.geoSkeletonRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  height: 21px;
+}
+
+.geoSkeletonBar {
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--muted) 14%, transparent) 25%,
+    color-mix(in srgb, var(--muted) 26%, transparent) 50%,
+    color-mix(in srgb, var(--muted) 14%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: geoShimmer 1.5s infinite;
+}
+
+@keyframes geoShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.geoStateBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  margin-top: 0.5rem;
+  border-radius: 8px;
+  background-color: color-mix(in srgb, var(--muted) 6%, var(--card));
+  border: 1px dashed var(--border);
+  min-height: 196px;
+}
+
+.geoStateIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: color-mix(in srgb, var(--muted) 14%, transparent);
+  color: var(--muted);
+  margin-bottom: 0.125rem;
+}
+
+.geoStateIconError {
+  background-color: color-mix(in srgb, #ef4444 12%, transparent);
+  color: #ef4444;
+}
+
+.geoStateTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--foreground);
+  margin: 0;
+}
+
+.geoStateText {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin: 0;
+  max-width: 260px;
+  line-height: 1.45;
+}
+
+.geoStateActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+}
+
+.geoRetryBtn {
+  padding: 0.4375rem 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s, opacity 0.15s;
+}
+
+.geoRetryBtn:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+}
+
+.geoRetryBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.geoUpgradeLink {
+  padding: 0.4375rem 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: transparent;
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  text-decoration: none;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.geoUpgradeLink:hover {
+  background-color: color-mix(in srgb, var(--muted) 12%, transparent);
 }
 
 /* ─── Top Links Table ─────────────────────────────────────────────────── */

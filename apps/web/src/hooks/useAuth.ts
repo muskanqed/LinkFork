@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { authApi, LoginPayload, SignupPayload, User } from "@/lib/auth-api";
 import { ApiError } from "@/lib/api";
+import { analyticsKeys } from "./useAnalytics";
 
 export const authKeys = {
   all: ["auth"] as const,
@@ -47,6 +48,7 @@ export function useLogin() {
         queryClient.setQueryData(authKeys.user, response.data.user);
       }
       queryClient.invalidateQueries({ queryKey: authKeys.user });
+      queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
       router.push("/dashboard");
     },
   });

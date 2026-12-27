@@ -54,11 +54,6 @@ export const ANALYTICS_MOCK_DATA = {
     { device: "Mobile", percentage: 36, color: "#94a3b8" },
     { device: "Other", percentage: 6, color: "#cbd5e1" },
   ],
-  geoDistribution: [
-    { country: "India", percentage: 42 },
-    { country: "United States", percentage: 21 },
-    { country: "United Kingdom", percentage: 13 },
-  ],
   topLinks: [
     { rank: "01", shortUrl: "linkfork.io/launch", destination: "https://linkfork.io/product-launch", clicks: "24,382", percentage: "16.8%" },
     { rank: "02", shortUrl: "linkfork.io/docs", destination: "https://docs.linkfork.io/getting-started", clicks: "18,804", percentage: "14.2%" },

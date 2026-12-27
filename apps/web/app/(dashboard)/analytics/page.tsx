@@ -10,6 +10,7 @@ import { GeoDistribution } from "@/components/analytics/GeoDistribution";
 import { TopLinksTable } from "@/components/analytics/TopLinksTable";
 import { ANALYTICS_MOCK_DATA } from "@/data/analytics-mock";
 import { useUrlsWithClicks } from "@/hooks/useUrls";
+import { useGeographicAnalytics } from "@/hooks/useAnalytics";
 
 const ChevronDown = () => (
   <svg
@@ -25,14 +26,6 @@ const ChevronDown = () => (
     <path d="m6 9 6 6 6-6" />
   </svg>
 );
-
-const COUNTRY_OPTIONS = [
-  { value: "all", label: "All countries" },
-  ...ANALYTICS_MOCK_DATA.geoDistribution.map((g) => ({
-    value: g.country,
-    label: g.country,
-  })),
-];
 
 const DEVICE_OPTIONS = [
   { value: "all", label: "All devices" },
@@ -57,6 +50,27 @@ export default function AnalyticsPage() {
   const [selectedDevice, setSelectedDevice] = useState("all");
 
   const { urls, totalClicks } = useUrlsWithClicks();
+  const {
+    data: geoData = [],
+    isLoading: isGeoLoading,
+    isError: isGeoError,
+  } = useGeographicAnalytics();
+
+  // Dynamic country filter options from real geographic analytics
+  const countryOptions = useMemo(() => {
+    const list = [{ value: "all", label: "All countries" }];
+    const seen = new Set<string>();
+    for (const item of geoData) {
+      if (item.country && !seen.has(item.country)) {
+        seen.add(item.country);
+        list.push({
+          value: item.country,
+          label: item.country,
+        });
+      }
+    }
+    return list;
+  }, [geoData]);
 
   // Dynamic link filter options from real URLs
   const linkOptions = useMemo(() => {
@@ -92,6 +106,7 @@ export default function AnalyticsPage() {
   }, [urls]);
 
   const kpis = useMemo(() => {
+    const topCountry = geoData[0]?.country;
     return ANALYTICS_MOCK_DATA.kpis.map((kpi, idx) => {
       if (idx === 0 && totalClicks > 0) {
         return {
@@ -99,9 +114,19 @@ export default function AnalyticsPage() {
           value: totalClicks.toLocaleString(),
         };
       }
+      if (idx === 3) {
+        return {
+          ...kpi,
+          value: isGeoLoading
+            ? "…"
+            : isGeoError || !topCountry
+              ? "—"
+              : topCountry,
+        };
+      }
       return kpi;
     });
-  }, [totalClicks]);
+  }, [totalClicks, geoData, isGeoLoading, isGeoError]);
 
   return (
     <div className={styles.container}>
@@ -159,7 +184,7 @@ export default function AnalyticsPage() {
             onChange={(e) => setSelectedCountry(e.target.value)}
             aria-label="Filter by country"
           >
-            {COUNTRY_OPTIONS.map((o) => (
+            {countryOptions.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
@@ -211,7 +236,7 @@ export default function AnalyticsPage() {
           data={ANALYTICS_MOCK_DATA.deviceBreakdown}
           totalClicks={kpis[0]?.value || "0"}
         />
-        <GeoDistribution data={ANALYTICS_MOCK_DATA.geoDistribution} />
+        <GeoDistribution selectedCountry={selectedCountry} />
       </div>
 
       <TopLinksTable data={realTopLinks} />

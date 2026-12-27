@@ -18,6 +18,7 @@ import {
   DeleteUrlResponseData,
   PaginatedUrlsData,
 } from "@/lib/urls-api";
+import { analyticsKeys } from "./useAnalytics";
 
 export const urlKeys = {
   all: ["urls"] as const,
@@ -268,6 +269,7 @@ export function useDeleteUrl() {
       queryClient.removeQueries({ queryKey: urlKeys.clicksByUrl(deletedId) });
       queryClient.invalidateQueries({ queryKey: urlKeys.lists() });
       queryClient.invalidateQueries({ queryKey: urlKeys.clicks() });
+      queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
     },
   });
 }
