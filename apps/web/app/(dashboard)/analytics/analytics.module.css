@@ -34,7 +34,7 @@
 /* ─── Filter Bar ──────────────────────────────────────────────────────── */
 .filters {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 260px));
   gap: 0.75rem;
 }
 
@@ -158,6 +158,29 @@
   color: var(--foreground);
   margin: 0;
   line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpiSkeletonValue {
+  height: 30px;
+  width: 60%;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--muted) 14%, transparent) 25%,
+    color-mix(in srgb, var(--muted) 26%, transparent) 50%,
+    color-mix(in srgb, var(--muted) 14%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: geoShimmer 1.5s infinite;
+}
+
+.kpiSubtitle {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: auto;
 }
 
 .trend {
@@ -210,7 +233,36 @@
   margin-top: 1.5rem;
 }
 
-/* ─── Breakdown Grid (Traffic / Device / Geo) ─────────────────────────── */
+/* ─── Analytics Content Grid (Geo + Top Links) ─────────────────────────── */
+.analyticsContentGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.linksSkeletonList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin-top: 0.75rem;
+}
+
+.linksSkeletonRow {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.625rem 0;
+}
+
+.linksSkeletonText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* ─── Breakdown Grid (Legacy shared grid) ─────────────────────────────── */
 .breakdownGrid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -642,6 +694,9 @@
   }
   .filters {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .analyticsContentGrid {
+    grid-template-columns: 1fr;
   }
   .breakdownGrid {
     grid-template-columns: repeat(2, 1fr);

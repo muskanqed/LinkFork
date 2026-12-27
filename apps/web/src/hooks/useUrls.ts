@@ -138,6 +138,7 @@ export function useUrlsWithClicks() {
     totalClicks,
     totalLinks: urls.length,
     isLoading: urlsQuery.isLoading || clicksQuery.isLoading,
+    isFetching: urlsQuery.isFetching || clicksQuery.isFetching,
     isError: urlsQuery.isError || clicksQuery.isError,
     error: urlsQuery.error || clicksQuery.error,
     refetch: async () => {

@@ -16,9 +16,26 @@ const SUBSCRIPTION_STATUSES = Object.freeze({
   TRIALING: "TRIALING",
   ACTIVE: "ACTIVE",
   PAST_DUE: "PAST_DUE",
+  UNPAID: "UNPAID",
+  PAUSED: "PAUSED",
   CANCELED: "CANCELED",
   INCOMPLETE: "INCOMPLETE",
   EXPIRED: "EXPIRED",
+});
+
+const BILLING_ERROR_CODES = Object.freeze({
+  PLAN_LIMIT_REACHED: "PLAN_LIMIT_REACHED",
+  FEATURE_NOT_INCLUDED: "FEATURE_NOT_INCLUDED",
+  SUBSCRIPTION_INACTIVE: "SUBSCRIPTION_INACTIVE",
+  SUBSCRIPTION_CONFLICT: "SUBSCRIPTION_CONFLICT",
+  SUBSCRIPTION_NOT_FOUND: "SUBSCRIPTION_NOT_FOUND",
+  STRIPE_NOT_CONFIGURED: "STRIPE_NOT_CONFIGURED",
+  STRIPE_WEBHOOK_NOT_CONFIGURED: "STRIPE_WEBHOOK_NOT_CONFIGURED",
+  INVALID_WEBHOOK_SIGNATURE: "INVALID_WEBHOOK_SIGNATURE",
+  PRICE_NOT_CONFIGURED: "PRICE_NOT_CONFIGURED",
+  CHECKOUT_FAILED: "CHECKOUT_FAILED",
+  REACTIVATION_NOT_SUPPORTED: "REACTIVATION_NOT_SUPPORTED",
+  DEV_BILLING_DISABLED: "DEV_BILLING_DISABLED",
 });
 
 const ENTITLED_PAID_STATUSES = Object.freeze([
@@ -174,23 +191,48 @@ const getAllPlans = () => {
   ];
 };
 
+const getPlanOrder = () => [PLANS.FREE, PLANS.PRO, PLANS.BUSINESS];
+
+const getRequiredPlanForFeature = (featureKey) => {
+  for (const planId of getPlanOrder()) {
+    if (PLAN_CONFIG[planId].features[featureKey]) {
+      return planId;
+    }
+  }
+  return null;
+};
+
+const getNextPlanForLimit = (currentPlan, limitKey) => {
+  const order = getPlanOrder();
+  const currentIndex = order.indexOf(currentPlan);
+  const currentLimit = getPlanConfig(currentPlan).limits[limitKey];
+
+  if (currentLimit === null) {
+    return null;
+  }
+
+  for (let i = Math.max(0, currentIndex + 1); i < order.length; i++) {
+    const candidateId = order[i];
+    const candidateLimit = PLAN_CONFIG[candidateId].limits[limitKey];
+    if (candidateLimit === null || candidateLimit > currentLimit) {
+      return candidateId;
+    }
+  }
+
+  return null;
+};
+
 /**
- * Guard for the pre-Stripe development-only subscription activation endpoint.
- * Always disabled in production regardless of any override flags.
+ * Guard for the legacy pre-Stripe development-only subscription activation endpoint.
+ * Always disabled in production and disabled by default in all other environments
+ * unless ALLOW_DEV_BILLING=true is explicitly set.
  */
 const isDevSubscriptionActivationEnabled = () => {
   const nodeEnv = (process.env.NODE_ENV || "development").toLowerCase();
   if (nodeEnv === "production") {
     return false;
   }
-  if (process.env.ALLOW_DEV_BILLING === "false") {
-    return false;
-  }
-  return (
-    nodeEnv === "development" ||
-    nodeEnv === "test" ||
-    process.env.ALLOW_DEV_BILLING === "true"
-  );
+  return process.env.ALLOW_DEV_BILLING === "true";
 };
 
 module.exports = {
@@ -200,9 +242,12 @@ module.exports = {
   SUBSCRIPTION_STATUSES,
   ENTITLED_PAID_STATUSES,
   BILLING_EVENT_STATUSES,
+  BILLING_ERROR_CODES,
   TRIAL_DURATION_DAYS,
   PLAN_CONFIG,
   getPlanConfig,
   getAllPlans,
+  getRequiredPlanForFeature,
+  getNextPlanForLimit,
   isDevSubscriptionActivationEnabled,
 };

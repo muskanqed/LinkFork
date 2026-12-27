@@ -3,12 +3,8 @@
 import React, { useState, useMemo } from "react";
 import styles from "./analytics.module.css";
 import { KpiCard } from "@/components/analytics/KpiCard";
-import { ClicksChart } from "@/components/analytics/ClicksChart";
-import { TrafficSources } from "@/components/analytics/TrafficSources";
-import { DeviceBreakdown } from "@/components/analytics/DeviceBreakdown";
 import { GeoDistribution } from "@/components/analytics/GeoDistribution";
-import { TopLinksTable } from "@/components/analytics/TopLinksTable";
-import { ANALYTICS_MOCK_DATA } from "@/data/analytics-mock";
+import { TopLinksTable, TopLinkItem } from "@/components/analytics/TopLinksTable";
 import { useUrlsWithClicks } from "@/hooks/useUrls";
 import { useGeographicAnalytics } from "@/hooks/useAnalytics";
 
@@ -22,41 +18,33 @@ const ChevronDown = () => (
     strokeWidth="2"
     strokeLinecap="round"
     strokeLinejoin="round"
+    aria-hidden="true"
   >
     <path d="m6 9 6 6 6-6" />
   </svg>
 );
 
-const DEVICE_OPTIONS = [
-  { value: "all", label: "All devices" },
-  ...ANALYTICS_MOCK_DATA.deviceBreakdown.map((d) => ({
-    value: d.device.toLowerCase(),
-    label: d.device,
-  })),
-];
-
-const DATE_OPTIONS = [
-  { value: "30d", label: "Last 30 days" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "24h", label: "Last 24 hours" },
-  { value: "90d", label: "Last 90 days" },
-  { value: "custom", label: "Custom range" },
-];
-
 export default function AnalyticsPage() {
-  const [dateRange, setDateRange] = useState("30d");
   const [selectedLink, setSelectedLink] = useState("all");
   const [selectedCountry, setSelectedCountry] = useState("all");
-  const [selectedDevice, setSelectedDevice] = useState("all");
 
-  const { urls, totalClicks } = useUrlsWithClicks();
+  const {
+    urls,
+    totalClicks,
+    totalLinks,
+    isLoading: isUrlsLoading,
+    isFetching: isUrlsFetching,
+    isError: isUrlsError,
+    error: urlsError,
+    refetch: refetchUrls,
+  } = useUrlsWithClicks();
+
   const {
     data: geoData = [],
     isLoading: isGeoLoading,
     isError: isGeoError,
   } = useGeographicAnalytics();
 
-  // Dynamic country filter options from real geographic analytics
   const countryOptions = useMemo(() => {
     const list = [{ value: "all", label: "All countries" }];
     const seen = new Set<string>();
@@ -72,7 +60,6 @@ export default function AnalyticsPage() {
     return list;
   }, [geoData]);
 
-  // Dynamic link filter options from real URLs
   const linkOptions = useMemo(() => {
     const list = [{ value: "all", label: "All links" }];
     for (const u of urls) {
@@ -84,49 +71,58 @@ export default function AnalyticsPage() {
     return list;
   }, [urls]);
 
-  // Real Top Links
-  const realTopLinks = useMemo(() => {
-    if (urls.length === 0) {
-      return ANALYTICS_MOCK_DATA.topLinks;
+  const scopedUrls = useMemo(() => {
+    if (selectedLink === "all") {
+      return urls;
+    }
+    return urls.filter((u) => u.id === selectedLink);
+  }, [urls, selectedLink]);
+
+  const scopedTotalClicks = useMemo(() => {
+    if (selectedLink === "all") {
+      return totalClicks;
+    }
+    return scopedUrls.reduce((sum, u) => sum + u.clicks, 0);
+  }, [selectedLink, totalClicks, scopedUrls]);
+
+  const scopedLinkCount = selectedLink === "all" ? totalLinks : scopedUrls.length;
+
+  const avgClicksPerLink = useMemo(() => {
+    if (scopedLinkCount === 0) return "0";
+    const avg = scopedTotalClicks / scopedLinkCount;
+    return Number.isInteger(avg) ? avg.toLocaleString() : avg.toFixed(1);
+  }, [scopedTotalClicks, scopedLinkCount]);
+
+  const topLinks = useMemo<TopLinkItem[]>(() => {
+    if (isUrlsLoading || isUrlsError || scopedUrls.length === 0) {
+      return [];
     }
 
-    const sorted = [...urls].sort((a, b) => b.clicks - a.clicks);
-    const totalClicksCount = sorted.reduce((sum, u) => sum + u.clicks, 0);
+    const sorted = [...scopedUrls].sort((a, b) => b.clicks - a.clicks);
 
-    return sorted.slice(0, 5).map((u, i) => ({
+    return sorted.slice(0, 10).map((u, i) => ({
+      id: u.id,
       rank: String(i + 1).padStart(2, "0"),
       shortUrl: u.shortUrl,
       destination: u.originalUrl,
-      clicks: u.clicks.toLocaleString(),
+      clicks: u.clicks,
       percentage:
-        totalClicksCount > 0
-          ? `${((u.clicks / totalClicksCount) * 100).toFixed(1)}%`
+        totalClicks > 0
+          ? `${((u.clicks / totalClicks) * 100).toFixed(1)}%`
           : "0%",
     }));
-  }, [urls]);
+  }, [isUrlsLoading, isUrlsError, scopedUrls, totalClicks]);
 
-  const kpis = useMemo(() => {
-    const topCountry = geoData[0]?.country;
-    return ANALYTICS_MOCK_DATA.kpis.map((kpi, idx) => {
-      if (idx === 0 && totalClicks > 0) {
-        return {
-          ...kpi,
-          value: totalClicks.toLocaleString(),
-        };
-      }
-      if (idx === 3) {
-        return {
-          ...kpi,
-          value: isGeoLoading
-            ? "…"
-            : isGeoError || !topCountry
-              ? "—"
-              : topCountry,
-        };
-      }
-      return kpi;
-    });
-  }, [totalClicks, geoData, isGeoLoading, isGeoError]);
+  const topCountryValue = useMemo(() => {
+    if (isGeoError || geoData.length === 0) {
+      return "—";
+    }
+    const filtered =
+      selectedCountry !== "all"
+        ? geoData.filter((item) => item.country === selectedCountry)
+        : geoData;
+    return filtered[0]?.country ?? "—";
+  }, [geoData, isGeoError, selectedCountry]);
 
   return (
     <div className={styles.container}>
@@ -138,32 +134,13 @@ export default function AnalyticsPage() {
       </header>
 
       <div className={styles.filters}>
-        {/* Date range */}
-        <div className={styles.filterWrapper}>
-          <select
-            className={styles.filter}
-            value={dateRange}
-            onChange={(e) => setDateRange(e.target.value)}
-            aria-label="Date range"
-          >
-            {DATE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          <span className={styles.filterChevron}>
-            <ChevronDown />
-          </span>
-        </div>
-
-        {/* Real Links Options */}
         <div className={styles.filterWrapper}>
           <select
             className={styles.filter}
             value={selectedLink}
             onChange={(e) => setSelectedLink(e.target.value)}
             aria-label="Filter by link"
+            disabled={isUrlsLoading}
           >
             {linkOptions.map((o) => (
               <option key={o.value} value={o.value}>
@@ -176,34 +153,15 @@ export default function AnalyticsPage() {
           </span>
         </div>
 
-        {/* Countries */}
         <div className={styles.filterWrapper}>
           <select
             className={styles.filter}
             value={selectedCountry}
             onChange={(e) => setSelectedCountry(e.target.value)}
             aria-label="Filter by country"
+            disabled={isGeoLoading}
           >
             {countryOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          <span className={styles.filterChevron}>
-            <ChevronDown />
-          </span>
-        </div>
-
-        {/* Devices */}
-        <div className={styles.filterWrapper}>
-          <select
-            className={styles.filter}
-            value={selectedDevice}
-            onChange={(e) => setSelectedDevice(e.target.value)}
-            aria-label="Filter by device"
-          >
-            {DEVICE_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
@@ -216,30 +174,64 @@ export default function AnalyticsPage() {
       </div>
 
       <div className={styles.kpiGrid}>
-        {kpis.map((kpi, index) => (
-          <KpiCard
-            key={index}
-            label={kpi.label}
-            value={kpi.value}
-            trend={kpi.trend}
-            trendUp={kpi.trendUp}
-            icon={kpi.icon}
-          />
-        ))}
-      </div>
-
-      <ClicksChart data={ANALYTICS_MOCK_DATA.clicksTimeSeries} />
-
-      <div className={styles.breakdownGrid}>
-        <TrafficSources data={ANALYTICS_MOCK_DATA.trafficSources} />
-        <DeviceBreakdown
-          data={ANALYTICS_MOCK_DATA.deviceBreakdown}
-          totalClicks={kpis[0]?.value || "0"}
+        <KpiCard
+          label="Total clicks"
+          value={isUrlsError ? "—" : scopedTotalClicks.toLocaleString()}
+          subtitle={
+            isUrlsError
+              ? "Unable to load click count"
+              : selectedLink === "all"
+                ? "Across all shortened links"
+                : "For selected short link"
+          }
+          icon="clicks"
+          isLoading={isUrlsLoading}
         />
-        <GeoDistribution selectedCountry={selectedCountry} />
+        <KpiCard
+          label={selectedLink === "all" ? "Total links" : "Selected links"}
+          value={isUrlsError ? "—" : scopedLinkCount.toLocaleString()}
+          subtitle={
+            isUrlsError
+              ? "Unable to load links"
+              : "Active links in your account"
+          }
+          icon="links"
+          isLoading={isUrlsLoading}
+        />
+        <KpiCard
+          label="Avg. clicks / link"
+          value={isUrlsError ? "—" : avgClicksPerLink}
+          subtitle={
+            isUrlsError ? "Unable to calculate average" : "Recorded clicks per link"
+          }
+          icon="avg"
+          isLoading={isUrlsLoading}
+        />
+        <KpiCard
+          label="Top country"
+          value={topCountryValue}
+          subtitle={
+            isGeoError
+              ? "Geographic analytics unavailable"
+              : "Highest click volume"
+          }
+          icon="country"
+          isLoading={isGeoLoading}
+        />
       </div>
 
-      <TopLinksTable data={realTopLinks} />
+      <div className={styles.analyticsContentGrid}>
+        <GeoDistribution selectedCountry={selectedCountry} />
+        <TopLinksTable
+          data={topLinks}
+          isLoading={isUrlsLoading}
+          isError={isUrlsError}
+          errorMessage={urlsError?.message}
+          onRetry={refetchUrls}
+          isFetching={isUrlsFetching}
+          isFiltered={selectedLink !== "all"}
+        />
+      </div>
     </div>
   );
 }

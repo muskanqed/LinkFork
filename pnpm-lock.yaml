@@ -53,6 +53,9 @@ importers:
       prisma:
         specifier: '6'
         version: 6.19.3(magicast@0.5.5)(typescript@5.9.2)
+      stripe:
+        specifier: ^23.4.0
+        version: 23.4.0(@types/node@22.15.3)
       zod:
         specifier: ^4.6.2
         version: 4.6.2
@@ -2027,6 +2030,15 @@ packages:
   strip-json-comments@3.1.1:
     resolution: {integrity: sha512-6fPc+R4ihwqP6N/aIv2f1gMH8lOVtWQHoqC4yK6oSDVVocumAsfCqjkXnqiYMhmMwS/mEHLp7Vehlt3ql6lEig==}
     engines: {node: '>=8'}
+
+  stripe@23.4.0:
+    resolution: {integrity: sha512-9TCSxe0M1pQheiq1CwF0at7AOLZn3FWQma5KOk3k239jNZRMbknTsMeNPQO2xCxXEzDAoYn9LNznScfroZq91A==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
 
   styled-jsx@5.1.6:
     resolution: {integrity: sha512-qSVyDTeMotdvQYoHWLNGwRFJHC+i+ZvdBRYosOFgC+Wg1vx4frN2/RG/NA7SYqqvKNLf39P2LSRA2pu6n0XYZA==}
@@ -4257,6 +4269,10 @@ snapshots:
       es-object-atoms: 1.1.1
 
   strip-json-comments@3.1.1: {}
+
+  stripe@23.4.0(@types/node@22.15.3):
+    optionalDependencies:
+      '@types/node': 22.15.3
 
   styled-jsx@5.1.6(react@19.2.0):
     dependencies:
