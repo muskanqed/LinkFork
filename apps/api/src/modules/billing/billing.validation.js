@@ -1,6 +1,20 @@
 const { z } = require("zod");
 const { PAID_PLANS, BILLING_INTERVALS } = require("./billing.config");
 
+const createCheckoutSchema = z
+  .object({
+    plan: z.enum(PAID_PLANS, {
+      message: "Plan must be PRO or BUSINESS",
+    }),
+    billingInterval: z.enum(
+      [BILLING_INTERVALS.MONTHLY, BILLING_INTERVALS.ANNUAL],
+      {
+        message: "Billing interval must be MONTHLY or ANNUAL",
+      }
+    ),
+  })
+  .strict();
+
 const activateDevSubscriptionSchema = z
   .object({
     plan: z.enum(PAID_PLANS, {
@@ -33,6 +47,7 @@ const subscriptionHistoryQuerySchema = z.object({
 });
 
 module.exports = {
+  createCheckoutSchema,
   activateDevSubscriptionSchema,
   cancelSubscriptionSchema,
   subscriptionHistoryQuerySchema,

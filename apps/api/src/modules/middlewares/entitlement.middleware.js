@@ -1,5 +1,22 @@
 const billingService = require("../billing/billing.service");
 
+const sendEntitlementError = (res, error, fallbackMessage) => {
+  const response = {
+    success: false,
+    message: error.statusCode ? error.message : fallbackMessage,
+  };
+
+  if (error.code) {
+    response.code = error.code;
+  }
+
+  if (error.meta) {
+    Object.assign(response, error.meta);
+  }
+
+  return res.status(error.statusCode || 500).json(response);
+};
+
 /**
  * Middleware factory enforcing access to a boolean plan feature flag.
  */
@@ -12,12 +29,11 @@ const requireFeature = (featureKey) => async (req, res, next) => {
     req.entitlements = entitlements;
     next();
   } catch (error) {
-    return res.status(error.statusCode || 500).json({
-      success: false,
-      message: error.statusCode
-        ? error.message
-        : "Failed to verify plan entitlements",
-    });
+    return sendEntitlementError(
+      res,
+      error,
+      "Failed to verify plan entitlements"
+    );
   }
 };
 
@@ -30,12 +46,11 @@ const requireUrlCreationAllowance = async (req, res, next) => {
     req.entitlements = entitlements;
     next();
   } catch (error) {
-    return res.status(error.statusCode || 500).json({
-      success: false,
-      message: error.statusCode
-        ? error.message
-        : "Failed to verify URL limit entitlements",
-    });
+    return sendEntitlementError(
+      res,
+      error,
+      "Failed to verify URL limit entitlements"
+    );
   }
 };
 

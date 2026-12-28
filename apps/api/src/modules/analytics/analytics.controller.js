@@ -14,12 +14,22 @@ const getGeographicAnalytics = async (req, res) => {
   } catch (error) {
     console.error(error);
 
-    return res.status(error.statusCode || 500).json({
+    const response = {
       success: false,
       message: error.statusCode
         ? error.message
         : "Failed to fetch geographic analytics",
-    });
+    };
+
+    if (error.code) {
+      response.code = error.code;
+    }
+
+    if (error.meta) {
+      Object.assign(response, error.meta);
+    }
+
+    return res.status(error.statusCode || 500).json(response);
   }
 };
 

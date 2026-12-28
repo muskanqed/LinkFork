@@ -6,12 +6,22 @@ const authRoutes = require("./modules/auth/auth.routes");
 const urlRoutes = require("./modules/url/url.routes");
 const analyticsRoutes = require("./modules/analytics/analytics.routes");
 const billingRoutes = require("./modules/billing/billing.routes");
+const billingController = require("./modules/billing/billing.controller");
 const clickRoutes = require("./modules/clicks/click.routes");
 const redirectRoutes = require("./modules/redirect/redirect.route");
 
 const app = express();
 
 app.use(cors());
+
+// Stripe webhook must receive the exact raw request body for signature verification.
+// Register before express.json() consumes or modifies the payload.
+app.post(
+  "/billing/webhook",
+  express.raw({ type: "application/json" }),
+  billingController.handleWebhook
+);
+
 app.use(express.json());
 app.use(cookieParser());
 
@@ -33,10 +43,20 @@ app.use((err, req, res, next) => {
   }
 
   const statusCode = err?.statusCode || 500;
-  return res.status(statusCode).json({
+  const response = {
     success: false,
     message: err?.statusCode ? err.message : "Internal server error",
-  });
+  };
+
+  if (err?.code) {
+    response.code = err.code;
+  }
+
+  if (err?.meta) {
+    Object.assign(response, err.meta);
+  }
+
+  return res.status(statusCode).json(response);
 });
 
 module.exports = app;

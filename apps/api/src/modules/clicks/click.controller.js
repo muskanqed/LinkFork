@@ -13,10 +13,20 @@ const getClicksByUrlId = async (req, res) => {
     catch (error) {
         console.log(error);
 
-        return res.status(error.statusCode || 500).send({
+        const response = {
             success: false,
             message: error.statusCode ? error.message : "Failed to fetch clicks"
-        })
+        };
+
+        if (error.code) {
+            response.code = error.code;
+        }
+
+        if (error.meta) {
+            Object.assign(response, error.meta);
+        }
+
+        return res.status(error.statusCode || 500).send(response);
     }
 }
 
@@ -32,10 +42,20 @@ const getAllUserClicks = async (req, res) => {
     catch (error) {
         console.log(error);
 
-        return res.status(error.statusCode || 500).send({
+        const response = {
             success: false,
             message: error.statusCode ? error.message : "Failed to fetch clicks"
-        })
+        };
+
+        if (error.code) {
+            response.code = error.code;
+        }
+
+        if (error.meta) {
+            Object.assign(response, error.meta);
+        }
+
+        return res.status(error.statusCode || 500).send(response);
     }
 }
 

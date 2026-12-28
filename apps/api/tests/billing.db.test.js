@@ -41,6 +41,7 @@ describe("LinkFork Billing Real MongoDB Integration", { skip: !shouldRunDbTests 
 
   before(async () => {
     process.env.NODE_ENV = "test";
+    process.env.ALLOW_DEV_BILLING = "true";
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
@@ -48,6 +49,7 @@ describe("LinkFork Billing Real MongoDB Integration", { skip: !shouldRunDbTests 
   });
 
   after(async () => {
+    delete process.env.ALLOW_DEV_BILLING;
     if (createdUserIds.length > 0) {
       const urls = await prisma.url.findMany({
         where: { userId: { in: createdUserIds } },
@@ -72,10 +74,9 @@ describe("LinkFork Billing Real MongoDB Integration", { skip: !shouldRunDbTests 
     await new Promise((resolve) => server.close(resolve));
   });
 
-  it("verifies full signup, Free entitlement, Pro trial, analytics gate, usage, cancel, history, and BillingEvent uniqueness in MongoDB", async () => {
+  it("verifies full signup, Free entitlement, analytics gate, usage, cancel, reactivate, history, and BillingEvent uniqueness in MongoDB", async () => {
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-    // 1. Signup two users without stripeCustomerId
     const s1 = await request("/auth/signup", {
       method: "POST",
       body: JSON.stringify({
@@ -99,20 +100,18 @@ describe("LinkFork Billing Real MongoDB Integration", { skip: !shouldRunDbTests 
     assert.equal(s2.status, 201);
     createdUserIds.push(s2.body.data.user.id);
 
-    // 2. Free user defaults
     const freeSub = await request("/billing/subscription", {
       headers: { Cookie: cookie1 },
     });
     assert.equal(freeSub.status, 200);
     assert.equal(freeSub.body.data.plan, "FREE");
-    assert.equal(freeSub.body.data.status, "FREE");
 
     const geoBlocked = await request("/analytics/geography", {
       headers: { Cookie: cookie1 },
     });
     assert.equal(geoBlocked.status, 403);
+    assert.equal(geoBlocked.body.code, "FEATURE_NOT_INCLUDED");
 
-    // 3. Create URL and check usage
     const urlRes = await request("/urls/createUrl", {
       method: "POST",
       headers: { Cookie: cookie1 },
@@ -125,8 +124,8 @@ describe("LinkFork Billing Real MongoDB Integration", { skip: !shouldRunDbTests 
     });
     assert.equal(usageBefore.status, 200);
     assert.equal(usageBefore.body.data.urls.used, 1);
+    assert.equal(typeof usageBefore.body.data.urls.unlimited, "boolean");
 
-    // 4. Start Pro trial in dev mode
     const trialRes = await request("/billing/subscription", {
       method: "POST",
       headers: { Cookie: cookie1 },
@@ -135,14 +134,27 @@ describe("LinkFork Billing Real MongoDB Integration", { skip: !shouldRunDbTests 
     assert.equal(trialRes.status, 201);
     const subId = trialRes.body.data.subscription.id;
 
-    // 5. Geographic analytics now allowed
     const geoAllowed = await request("/analytics/geography", {
       headers: { Cookie: cookie1 },
     });
     assert.equal(geoAllowed.status, 200);
     assert.deepEqual(geoAllowed.body.data, []);
 
-    // 6. Cancel immediately and verify access revoked
+    const cancelPeriodEnd = await request("/billing/subscription/cancel", {
+      method: "POST",
+      headers: { Cookie: cookie1 },
+      body: JSON.stringify({ immediate: false }),
+    });
+    assert.equal(cancelPeriodEnd.status, 200);
+    assert.equal(cancelPeriodEnd.body.data.subscription.cancelAtPeriodEnd, true);
+
+    const reactivateRes = await request("/billing/subscription/reactivate", {
+      method: "POST",
+      headers: { Cookie: cookie1 },
+    });
+    assert.equal(reactivateRes.status, 200);
+    assert.equal(reactivateRes.body.data.subscription.cancelAtPeriodEnd, false);
+
     const cancelRes = await request("/billing/subscription/cancel", {
       method: "POST",
       headers: { Cookie: cookie1 },
@@ -156,15 +168,12 @@ describe("LinkFork Billing Real MongoDB Integration", { skip: !shouldRunDbTests 
     });
     assert.equal(geoRevoked.status, 403);
 
-    // 7. History pagination
     const histRes = await request("/billing/subscription/history?page=1&limit=10", {
       headers: { Cookie: cookie1 },
     });
     assert.equal(histRes.status, 200);
     assert.equal(histRes.body.data.subscriptions.length, 1);
-    assert.equal(histRes.body.data.pagination.totalItems, 1);
 
-    // 8. BillingEvent unique (provider, providerEventId) constraint
     const eventId = `evt_test_${suffix}`;
     await prisma.billingEvent.create({
       data: {

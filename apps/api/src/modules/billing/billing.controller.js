@@ -9,6 +9,14 @@ const handleControllerError = (res, error, fallbackMessage) => {
     message: error.statusCode ? error.message : fallbackMessage,
   };
 
+  if (error.code) {
+    response.code = error.code;
+  }
+
+  if (error.meta) {
+    Object.assign(response, error.meta);
+  }
+
   if (error.details) {
     response.errors = error.details;
   }
@@ -68,6 +76,27 @@ const getSubscriptionHistory = async (req, res) => {
   }
 };
 
+const createCheckoutSession = async (req, res) => {
+  try {
+    const session = await billingService.createCheckoutSession(
+      req.userId,
+      req.body
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: "Stripe Checkout session created",
+      data: session,
+    });
+  } catch (error) {
+    return handleControllerError(
+      res,
+      error,
+      "Failed to create Stripe Checkout session"
+    );
+  }
+};
+
 const activateSubscription = async (req, res) => {
   try {
     const result = await billingService.activateDevSubscription(
@@ -113,6 +142,45 @@ const cancelSubscription = async (req, res) => {
   }
 };
 
+const reactivateSubscription = async (req, res) => {
+  try {
+    const result = await billingService.reactivateSubscription(req.userId);
+
+    return res.status(200).json({
+      success: true,
+      message: "Subscription reactivated successfully",
+      data: result,
+    });
+  } catch (error) {
+    return handleControllerError(
+      res,
+      error,
+      "Failed to reactivate subscription"
+    );
+  }
+};
+
+const handleWebhook = async (req, res) => {
+  try {
+    const signatureHeader = req.headers["stripe-signature"];
+    const result = await billingService.handleStripeWebhook(
+      req.body,
+      signatureHeader
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return handleControllerError(
+      res,
+      error,
+      "Failed to process Stripe webhook"
+    );
+  }
+};
+
 const getUsage = async (req, res) => {
   try {
     const usage = await billingService.getUsage(req.userId);
@@ -147,8 +215,11 @@ module.exports = {
   getPlans,
   getSubscription,
   getSubscriptionHistory,
+  createCheckoutSession,
   activateSubscription,
   cancelSubscription,
+  reactivateSubscription,
+  handleWebhook,
   getUsage,
   getEntitlements,
 };
