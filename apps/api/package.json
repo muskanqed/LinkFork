@@ -4,9 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "build": "prisma generate",
     "dev": "nodemon src/index.js",
-    "test": "node --test tests/billing.test.js",
-    "postinstall": "prisma skills sync || exit 0"
+    "start": "node src/index.js",
+    "test": "node --test tests/billing.test.js"
   },
   "keywords": [],
   "author": "",
