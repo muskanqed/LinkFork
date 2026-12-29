@@ -25,6 +25,14 @@ app.post(
 app.use(express.json());
 app.use(cookieParser());
 
+
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "LinkFork API is running",
+  });
+});
+
 app.use("/auth", authRoutes);
 app.use("/urls", urlRoutes);
 app.use("/analytics", analyticsRoutes);
