@@ -1,5 +1,11 @@
-
 const { z } = require("zod");
+
+const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
+
+const urlIdSchema = z
+  .string()
+  .trim()
+  .regex(OBJECT_ID_REGEX, "Invalid URL ID format");
 
 const createUrlSchema = z.object({
   originalUrl: z.url("Please provide a valid URL"),
@@ -21,6 +27,7 @@ const paginationSchema = z.object({
 
 
 module.exports = {
+  urlIdSchema,
   createUrlSchema,
   updateUrlSchema,
   paginationSchema

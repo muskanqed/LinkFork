@@ -1,0 +1,2410 @@
+{
+  "info": {
+    "_postman_id": "43399b3c-3c95-4a5b-b145-901546b9aae9",
+    "name": "LinkFork API Testing Collection",
+    "description": "Complete Postman Collection (v2.1) for testing the deployed **LinkFork** Express/Prisma/MongoDB API.\n\n- **Default Base URL:** `https://linkfork.onrender.com` (stored in `{{baseUrl}}`)\n- **Authentication:** JWT stored in the `HttpOnly` cookie named `token`. Postman preserves cookies automatically across requests for the same domain.\n- **Scope:** Every request is derived directly from `apps/api/src`. Covers all **25** registered Express routes across **9** folders (the 8 domain modules + a final `Cleanup & Unauthorized Checks` folder so the collection runs end-to-end in Postman Collection Runner without breaking dependencies).\n- **Safety:** Uses synthetic test accounts and test URLs only. Destructive tests only delete the URL created during the collection run. Billing uses Stripe **Test Mode** only — no real charges, no fabricated webhook signatures.\n\nSee `postman/README.md` for import instructions, Stripe CLI webhook testing, manual test steps, and known backend bugs discovered during source inspection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://linkfork.onrender.com",
+      "type": "string"
+    },
+    {
+      "key": "useUniqueEmailPerRun",
+      "value": "true",
+      "type": "string"
+    },
+    {
+      "key": "authName",
+      "value": "LinkFork QA Tester",
+      "type": "string"
+    },
+    {
+      "key": "authEmail",
+      "value": "qa.linkfork@example.com",
+      "type": "string"
+    },
+    {
+      "key": "authPassword",
+      "value": "TestPass123!",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "originalUrl",
+      "value": "https://example.com/linkfork-test",
+      "type": "string"
+    },
+    {
+      "key": "updatedOriginalUrl",
+      "value": "https://example.com/linkfork-updated",
+      "type": "string"
+    },
+    {
+      "key": "createdUrlId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "shortCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invalidShortCode",
+      "value": "nonexistent-linkfork-qa-000",
+      "type": "string"
+    },
+    {
+      "key": "invalidObjectId",
+      "value": "507f1f77bcf86cd799439011",
+      "type": "string"
+    },
+    {
+      "key": "checkoutSessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "lastCheckoutUrl",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check",
+      "description": "Public service liveness and MongoDB connectivity check (`apps/api/src/app.js`). Note: Render free-tier instances may take 30–60s to cold-start on the first request.",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Checks Express API operational status and executes a Prisma raw `{ ping: 1 }` command against MongoDB Atlas. Expects `200` when healthy or `503` when the database is disconnected."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is valid JSON\", () => {",
+                  "  pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Health check payload matches backend contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.status).to.eql(\"healthy\");",
+                  "  pm.expect(body.services).to.be.an(\"object\");",
+                  "  pm.expect(body.services.api).to.eql(\"operational\");",
+                  "  pm.expect(body.services.database).to.eql(\"connected\");",
+                  "  pm.expect(body.timestamp).to.be.a(\"string\");",
+                  "  pm.expect(Number.isNaN(Date.parse(body.timestamp))).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Authentication",
+      "description": "Authentication routes mounted at `/auth` (`apps/api/src/modules/auth/auth.routes.js`).\nUses JWT signed with `JWT_SECRET` (7-day expiry) delivered via an `HttpOnly` cookie named `token` (`sameSite: 'lax'`, `secure: true` in production).\n\n**Execution order note:** `POST /auth/logout` and post-logout unauthorized access tests are placed in folder `9. Cleanup & Unauthorized Checks` so Postman Collection Runner keeps the session cookie alive for folders 3–8.",
+      "item": [
+        {
+          "name": "Signup (Create Test Account) [CREATES DATA]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "signup"
+              ]
+            },
+            "description": "Creates a new test user account and sets the `token` HttpOnly cookie.\n\n- **Zod schema (`signUpSchema`):** `name` (string, min 2), `email` (valid email), `password` (string, min 6).\n- **Unique email per run:** When collection variable `useUniqueEmailPerRun` is `\"true\"`, the pre-request script generates `linkfork.qa.<timestamp>@example.com` and stores it in `{{authEmail}}`. Set it to `\"false\"` to reuse a fixed test email.\n- **Cleanup caveat:** No `DELETE /auth/me` endpoint exists in the backend, so created test accounts remain in MongoDB Atlas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{authName}}\",\n  \"email\": \"{{authEmail}}\",\n  \"password\": \"{{authPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"useUniqueEmailPerRun\") === \"true\") {",
+                  "  const uniqueEmail = \"linkfork.qa.\" + Date.now() + \"@example.com\";",
+                  "  pm.collectionVariables.set(\"authEmail\", uniqueEmail);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test(\"Signup response matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.message).to.eql(\"Signup successful\");",
+                  "  pm.expect(body.data).to.be.an(\"object\");",
+                  "  pm.expect(body.data.user).to.be.an(\"object\");",
+                  "  pm.expect(body.data.user.id).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(body.data.user.name).to.eql(pm.collectionVariables.get(\"authName\"));",
+                  "  pm.expect(body.data.user.email).to.eql(pm.collectionVariables.get(\"authEmail\"));",
+                  "  pm.expect(body.data.user).to.not.have.property(\"password\");",
+                  "",
+                  "  pm.collectionVariables.set(\"userId\", body.data.user.id);",
+                  "});",
+                  "",
+                  "pm.test(\"Sets HttpOnly token cookie\", () => {",
+                  "  const setCookieHeaders = pm.response.headers.all()",
+                  "    .filter((h) => h.key.toLowerCase() === \"set-cookie\")",
+                  "    .map((h) => h.value);",
+                  "  const tokenCookie = setCookieHeaders.find((c) => c.startsWith(\"token=\"));",
+                  "  pm.expect(tokenCookie, \"Set-Cookie header for 'token' should be present\").to.be.a(\"string\");",
+                  "  pm.expect(tokenCookie.toLowerCase()).to.include(\"httponly\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Signup (Validation Error - Invalid Fields) [NEGATIVE]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "signup"
+              ]
+            },
+            "description": "Negative validation test against `signUpSchema` (`name` < 2, invalid email, `password` < 6).\n\n**Known backend defect:** `auth.controller.js` catches all errors in `signup` (including Zod `ZodError`) and returns HTTP `500` instead of `400 Bad Request`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"A\",\n  \"email\": \"not-an-email\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns failure response for invalid signup payload\", () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 500]);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.be.a(\"string\").and.not.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Note: checks ideal 400 vs current 500 controller behavior\", () => {",
+                  "  if (pm.response.code === 500) {",
+                  "    console.warn(\"Known backend issue: POST /auth/signup returns 500 instead of 400 on Zod validation errors.\");",
+                  "  }",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 500]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Signup (Duplicate Email Conflict) [NEGATIVE]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "signup"
+              ]
+            },
+            "description": "Verifies duplicate email registration is rejected.\n\n**Known backend defect:** `auth.service.js` throws a plain `Error('User already exists')` without a `statusCode`, and `auth.controller.js` returns HTTP `500` instead of `409 Conflict`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{authName}}\",\n  \"email\": \"{{authEmail}}\",\n  \"password\": \"{{authPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Rejects duplicate email registration\", () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([409, 500]);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"User already exists\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (Valid Credentials)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Authenticates with `{{authEmail}}` / `{{authPassword}}` and refreshes the `token` HttpOnly cookie. Zod `loginSchema` validates `email` and `password` (min 6).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{authEmail}}\",\n  \"password\": \"{{authPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Login response matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.message).to.eql(\"Login successful\");",
+                  "  pm.expect(body.data).to.be.an(\"object\");",
+                  "  pm.expect(body.data.user).to.be.an(\"object\");",
+                  "  pm.expect(body.data.user.id).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(body.data.user.email).to.eql(pm.collectionVariables.get(\"authEmail\"));",
+                  "  pm.expect(body.data.user).to.not.have.property(\"password\");",
+                  "",
+                  "  pm.collectionVariables.set(\"userId\", body.data.user.id);",
+                  "});",
+                  "",
+                  "pm.test(\"Sets HttpOnly token cookie\", () => {",
+                  "  const setCookieHeaders = pm.response.headers.all()",
+                  "    .filter((h) => h.key.toLowerCase() === \"set-cookie\")",
+                  "    .map((h) => h.value);",
+                  "  const tokenCookie = setCookieHeaders.find((c) => c.startsWith(\"token=\"));",
+                  "  pm.expect(tokenCookie, \"Set-Cookie header for 'token' should be present\").to.be.a(\"string\");",
+                  "  pm.expect(tokenCookie.toLowerCase()).to.include(\"httponly\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (Invalid Credentials) [NEGATIVE]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Verifies invalid password returns `401 Unauthorized` with `{ success: false, message: 'Invalid email or password' }`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{authEmail}}\",\n  \"password\": \"WrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401 Unauthorized\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test(\"Error payload matches backend contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Invalid email or password\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Current User Profile (Me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Protected route returning the authenticated user's profile (`{ id, name, email }`). Note: unlike `signup`/`login` which nest under `data.user`, `GET /auth/me` returns the user directly under `data`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Profile response matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an(\"object\");",
+                  "  pm.expect(body.data.id).to.eql(pm.collectionVariables.get(\"userId\"));",
+                  "  pm.expect(body.data.email).to.eql(pm.collectionVariables.get(\"authEmail\"));",
+                  "  pm.expect(body.data.name).to.be.a(\"string\");",
+                  "  pm.expect(body.data).to.not.have.property(\"password\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. URL Management",
+      "description": "Protected URL CRUD and pagination routes mounted at `/urls` (`apps/api/src/modules/url/url.routes.js`). All endpoints require the `token` cookie.\n\n**Note:** No filtering or search query parameters exist in the backend. Only `page` and `limit` (`10 | 25 | 50`) are supported on `GET /urls/paginated`.\n\n**Execution order note:** `DELETE /urls/{{createdUrlId}}` is placed in folder `9. Cleanup & Unauthorized Checks` so redirect, click tracking, and analytics tests can use the created URL first.",
+      "item": [
+        {
+          "name": "Create URL [CREATES DATA]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/urls/createUrl",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "createUrl"
+              ]
+            },
+            "description": "Creates a shortened URL with a server-generated 7-character `nanoid` `shortCode`. Enforces the user's `maxUrls` plan limit via `billingService.assertCanCreateUrl`.\n\nAutomatically saves `data.id` to `{{createdUrlId}}` and `data.shortCode` to `{{shortCode}}`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"originalUrl\": \"{{originalUrl}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 Created\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test(\"Created URL matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.message).to.eql(\"URL created successfully\");",
+                  "  pm.expect(body.data).to.be.an(\"object\");",
+                  "  pm.expect(body.data.id).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(body.data.originalUrl).to.eql(pm.collectionVariables.get(\"originalUrl\"));",
+                  "  pm.expect(body.data.shortCode).to.be.a(\"string\").with.lengthOf(7);",
+                  "  pm.expect(body.data.createdAt).to.be.a(\"string\");",
+                  "  pm.expect(body.data.updatedAt).to.be.a(\"string\");",
+                  "  pm.expect(body.data).to.not.have.property(\"userId\");",
+                  "",
+                  "  pm.collectionVariables.set(\"createdUrlId\", body.data.id);",
+                  "  pm.collectionVariables.set(\"shortCode\", body.data.shortCode);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create URL (Invalid URL Validation) [NEGATIVE]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/urls/createUrl",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "createUrl"
+              ]
+            },
+            "description": "Negative test against `createUrlSchema` (`z.url('Please provide a valid URL')`). Expects `400 Bad Request`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"originalUrl\": \"not-a-valid-url\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 Bad Request\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns validation error payload\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List All URLs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls"
+              ]
+            },
+            "description": "Lists all URLs owned by the authenticated user, ordered by `createdAt` descending. Does not expose `userId`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns array containing the created URL\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an(\"array\");",
+                  "",
+                  "  const createdId = pm.collectionVariables.get(\"createdUrlId\");",
+                  "  const found = body.data.find((u) => u.id === createdId);",
+                  "  pm.expect(found, \"Created URL should appear in list\").to.be.an(\"object\");",
+                  "  pm.expect(found.shortCode).to.eql(pm.collectionVariables.get(\"shortCode\"));",
+                  "  pm.expect(found.originalUrl).to.eql(pm.collectionVariables.get(\"originalUrl\"));",
+                  "  pm.expect(found).to.not.have.property(\"userId\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List URLs (Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls/paginated?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "paginated"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number (integer >= 1, default 1)"
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Page size — allowed values: 10, 25, or 50 (default 10)"
+                }
+              ]
+            },
+            "description": "Returns paginated URLs and pagination metadata (`{ page, limit, totalItems, totalPages }`). Allowed `limit` values are strictly `10`, `25`, or `50`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Paginated response and metadata match contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an(\"object\");",
+                  "  pm.expect(body.data.urls).to.be.an(\"array\");",
+                  "  pm.expect(body.data.pagination).to.be.an(\"object\");",
+                  "",
+                  "  const { page, limit, totalItems, totalPages } = body.data.pagination;",
+                  "  pm.expect(page).to.eql(1);",
+                  "  pm.expect(limit).to.eql(10);",
+                  "  pm.expect(totalItems).to.be.a(\"number\").and.at.least(1);",
+                  "  pm.expect(totalPages).to.eql(Math.ceil(totalItems / limit));",
+                  "",
+                  "  const createdId = pm.collectionVariables.get(\"createdUrlId\");",
+                  "  const found = body.data.urls.find((u) => u.id === createdId);",
+                  "  pm.expect(found, \"Created URL should appear on page 1\").to.be.an(\"object\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List URLs Paginated (Invalid Limit) [NEGATIVE]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls/paginated?page=1&limit=7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "paginated"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "7"
+                }
+              ]
+            },
+            "description": "Verifies `paginationSchema` rejects `limit` values outside `[10, 25, 50]` with HTTP `400` and Zod `errors` array."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 Bad Request\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"Validation error matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Invalid pagination parameters\");",
+                  "  pm.expect(body.errors).to.be.an(\"array\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get URL Details by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls/{{createdUrlId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "{{createdUrlId}}"
+              ]
+            },
+            "description": "Fetches details for the URL created in this collection run. Ownership is enforced in `url.service.js` (`404` if missing or owned by another user)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"URL details match created URL\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an(\"object\");",
+                  "  pm.expect(body.data.id).to.eql(pm.collectionVariables.get(\"createdUrlId\"));",
+                  "  pm.expect(body.data.shortCode).to.eql(pm.collectionVariables.get(\"shortCode\"));",
+                  "  pm.expect(body.data.originalUrl).to.eql(pm.collectionVariables.get(\"originalUrl\"));",
+                  "  pm.expect(body.data).to.not.have.property(\"userId\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get URL Details (Not Found) [NEGATIVE]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls/{{invalidObjectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "{{invalidObjectId}}"
+              ]
+            },
+            "description": "Uses a valid 24-hex MongoDB ObjectId (`507f1f77bcf86cd799439011`) that does not exist to verify `404 URL not found`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404 Not Found\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test(\"Not found payload matches backend contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"URL not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update URL [MODIFIES DATA]",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/urls/{{createdUrlId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "{{createdUrlId}}"
+              ]
+            },
+            "description": "Updates `originalUrl` on the URL created earlier in this run (`{{createdUrlId}}`). `shortCode` remains unchanged. Validated by `updateUrlSchema`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"originalUrl\": \"{{updatedOriginalUrl}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Updated URL matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.message).to.eql(\"URL updated successfully\");",
+                  "  pm.expect(body.data).to.be.an(\"object\");",
+                  "  pm.expect(body.data.id).to.eql(pm.collectionVariables.get(\"createdUrlId\"));",
+                  "  pm.expect(body.data.originalUrl).to.eql(pm.collectionVariables.get(\"updatedOriginalUrl\"));",
+                  "  pm.expect(body.data.shortCode).to.eql(pm.collectionVariables.get(\"shortCode\"));",
+                  "  pm.expect(body.data.createdAt).to.be.a(\"string\");",
+                  "  pm.expect(body.data.updatedAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update URL (Invalid URL Validation) [NEGATIVE]",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/urls/{{createdUrlId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "{{createdUrlId}}"
+              ]
+            },
+            "description": "Verifies `updateUrlSchema` rejects invalid URLs with HTTP `400`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"originalUrl\": \"invalid-url\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 Bad Request\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns validation error payload\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. URL Redirects",
+      "description": "Public short-URL redirect route mounted at `/` (`apps/api/src/modules/redirect/redirect.route.js`). Automatic redirect following is disabled (`followRedirects: false`) so Postman inspects the exact HTTP `302` status and `Location` header.",
+      "item": [
+        {
+          "name": "Redirect Valid Short URL (302, No Follow) [CREATES CLICK]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/{{shortCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{shortCode}}"
+              ]
+            },
+            "description": "Hits `GET /:shortCode` using the `{{shortCode}}` captured during URL creation.\n\nSide effects in backend: enforces the owner's monthly click limit (`403 PLAN_LIMIT_REACHED` if exceeded), performs a GeoIP lookup via `https://ipwho.is/<ip>`, creates a `Click` document in MongoDB, and responds with HTTP `302` and `Location: {{updatedOriginalUrl}}`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 302 Found (redirect)\", () => {",
+                  "  pm.response.to.have.status(302);",
+                  "});",
+                  "",
+                  "pm.test(\"Location header matches updated originalUrl\", () => {",
+                  "  const location = pm.response.headers.get(\"Location\");",
+                  "  pm.expect(location, \"Location header should be present\").to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(location).to.eql(pm.collectionVariables.get(\"updatedOriginalUrl\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Redirect Invalid Short Code (404) [NEGATIVE]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/{{invalidShortCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{invalidShortCode}}"
+              ]
+            },
+            "description": "Requests a non-existent short code (`{{invalidShortCode}}`) and verifies the backend responds with `404 URL not found` via the global error handler."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404 Not Found\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test(\"Error payload matches backend contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"URL not found\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Click Tracking",
+      "description": "Protected click-tracking routes mounted at `/clicks` (`apps/api/src/modules/clicks/click.routes.js`). Both enforce `basicAnalytics` (available on FREE, PRO, BUSINESS).\n\n**Important backend defects discovered during inspection:**\n1. `GET /clicks/:urlId` ignores `req.params.urlId` in `click.controller.js` and returns ALL URLs belonging to the authenticated user with `_count.clicks` (and leaks `userId`).\n2. `GET /clicks` has a duplicate `clicks` key inside `_count.select` in `click.repository.js` (`clicks: { orderBy: { createdAt: 'desc' } }`), which causes a Prisma runtime error (`500 Failed to fetch clicks`).",
+      "item": [
+        {
+          "name": "Get Clicks by URL ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/clicks/{{createdUrlId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "clicks",
+                "{{createdUrlId}}"
+              ]
+            },
+            "description": "Calls `GET /clicks/:urlId` after the redirect test records a click.\n\n**Known backend bug:** `click.controller.js` does not pass `req.params.urlId` to `clickService.getClicksByUrlId(req.userId)`. The repository runs `prisma.url.findMany({ where: { userId }, include: { _count: { select: { clicks: true } } } })`, returning all user URLs with click counts and `userId`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response matches actual repository output (array with _count.clicks)\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an(\"array\");",
+                  "",
+                  "  const createdId = pm.collectionVariables.get(\"createdUrlId\");",
+                  "  const entry = body.data.find((u) => u.id === createdId);",
+                  "  pm.expect(entry, \"Created URL should be present in click response\").to.be.an(\"object\");",
+                  "  pm.expect(entry._count).to.be.an(\"object\");",
+                  "  pm.expect(entry._count.clicks).to.be.a(\"number\").and.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get All User Clicks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/clicks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "clicks"
+              ]
+            },
+            "description": "Lists all URLs belonging to the authenticated user with `_count.clicks` (ordered by `createdAt` desc). Fixed duplicate `clicks` key / invalid `orderBy` inside `_count.select` in `click.repository.js`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response is valid JSON with boolean success\", () => {",
+                  "  pm.response.to.be.json;",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.be.a(\"boolean\");",
+                  "});",
+                  "",
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test(\"Click list is an array\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.success).to.eql(true);",
+                  "    pm.expect(body.data).to.be.an(\"array\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Analytics",
+      "description": "Protected analytics routes mounted at `/analytics` (`apps/api/src/modules/analytics/analytics.routes.js`).\n\n**Only ONE analytics endpoint exists in the backend:** `GET /analytics/geography`.\nNo dashboard summary, total clicks, device breakdown, traffic sources, or per-URL analytics endpoints are implemented in `apps/api`.",
+      "item": [
+        {
+          "name": "Get Geographic Analytics (Pro/Business Feature)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/geography",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "geography"
+              ]
+            },
+            "description": "Returns aggregated click counts grouped by `country` and `countryCode` for all URLs owned by the authenticated user.\n\n- **Plan gate:** Requires `geographicAnalytics` (`PRO` or `BUSINESS` plan).\n- **FREE user response (`403`):** `{ success: false, message, code: 'FEATURE_NOT_INCLUDED', feature: 'geographicAnalytics', currentPlan: 'FREE', requiredPlan: 'PRO' }`.\n- **PRO/BUSINESS user response (`200`):** `{ success: true, data: [{ country, countryCode, clicks }] }`.\n- **Known issue:** `app.set('trust proxy', true)` is not configured in `app.js`, so `req.ip` behind Render's proxy may be a non-unicast proxy IP and GeoIP lookup may silently return `{}`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 (PRO/BUSINESS) or 403 (FREE plan gate)\", () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 403]);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test(\"Geographic analytics array matches contract\", () => {",
+                  "    pm.expect(body.success).to.eql(true);",
+                  "    pm.expect(body.data).to.be.an(\"array\");",
+                  "    body.data.forEach((row) => {",
+                  "      pm.expect(row).to.have.all.keys(\"country\", \"countryCode\", \"clicks\");",
+                  "      pm.expect(row.country).to.be.a(\"string\");",
+                  "      pm.expect(row.clicks).to.be.a(\"number\");",
+                  "    });",
+                  "  });",
+                  "} else if (pm.response.code === 403) {",
+                  "  pm.test(\"FREE plan receives structured FEATURE_NOT_INCLUDED error\", () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.code).to.eql(\"FEATURE_NOT_INCLUDED\");",
+                  "    pm.expect(body.feature).to.eql(\"geographicAnalytics\");",
+                  "    pm.expect(body.currentPlan).to.eql(\"FREE\");",
+                  "    pm.expect(body.requiredPlan).to.eql(\"PRO\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Billing",
+      "description": "Billing and Stripe subscription routes mounted at `/billing` (`apps/api/src/modules/billing/billing.routes.js`).\nAll routes except `GET /billing/plans` require the `token` cookie.\n\n**Not implemented:** There is no Stripe Customer Billing Portal endpoint in the backend.\n**Safety:** Use Stripe **Test Mode** only. Never use live cards or production payment keys.",
+      "item": [
+        {
+          "name": "Get Available Plans (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "plans"
+              ]
+            },
+            "description": "Public endpoint returning the centralized plan catalog (`FREE`, `PRO`, `BUSINESS`) with `pricing`, `billingIntervals`, `checkoutAvailable`, `trial`, `limits`, and `features`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Plans catalog matches backend contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.be.an(\"array\").with.lengthOf(3);",
+                  "",
+                  "  const ids = body.data.map((p) => p.id);",
+                  "  pm.expect(ids).to.include.members([\"FREE\", \"PRO\", \"BUSINESS\"]);",
+                  "",
+                  "  body.data.forEach((plan) => {",
+                  "    pm.expect(plan).to.include.all.keys(",
+                  "      \"id\",",
+                  "      \"name\",",
+                  "      \"description\",",
+                  "      \"pricing\",",
+                  "      \"billingIntervals\",",
+                  "      \"checkoutAvailable\",",
+                  "      \"trial\",",
+                  "      \"limits\",",
+                  "      \"features\"",
+                  "    );",
+                  "    pm.expect(plan.limits).to.have.property(\"maxUrls\");",
+                  "    pm.expect(plan.limits).to.have.property(\"monthlyClicks\");",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Entitlements",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/entitlements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "entitlements"
+              ]
+            },
+            "description": "Returns the authenticated user's effective plan, `hasPaidAccess`, `billingInterval`, boolean `features`, numeric/null `limits`, and `unlimited` flags."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Entitlements payload matches backend contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.include.all.keys(",
+                  "    \"plan\",",
+                  "    \"status\",",
+                  "    \"hasPaidAccess\",",
+                  "    \"billingInterval\",",
+                  "    \"features\",",
+                  "    \"limits\",",
+                  "    \"unlimited\"",
+                  "  );",
+                  "  pm.expect([\"FREE\", \"PRO\", \"BUSINESS\"]).to.include(body.data.plan);",
+                  "  pm.expect(body.data.hasPaidAccess).to.be.a(\"boolean\");",
+                  "  pm.expect(body.data.features).to.be.an(\"object\");",
+                  "  pm.expect(body.data.limits).to.be.an(\"object\");",
+                  "  pm.expect(body.data.unlimited).to.be.an(\"object\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Billing Usage",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/usage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "usage"
+              ]
+            },
+            "description": "Returns current UTC calendar-month usage (`urls` and `monthlyClicks`) with `used`, `limit`, `remaining`, and `unlimited`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Usage payload matches backend contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.include.all.keys(\"plan\", \"status\", \"period\", \"urls\", \"monthlyClicks\");",
+                  "  pm.expect(body.data.period).to.include.all.keys(\"start\", \"end\");",
+                  "",
+                  "  [\"urls\", \"monthlyClicks\"].forEach((metric) => {",
+                  "    pm.expect(body.data[metric]).to.include.all.keys(\"used\", \"limit\", \"remaining\", \"unlimited\");",
+                  "    pm.expect(body.data[metric].used).to.be.a(\"number\").and.at.least(0);",
+                  "    pm.expect(body.data[metric].unlimited).to.be.a(\"boolean\");",
+                  "  });",
+                  "",
+                  "  pm.expect(body.data.urls.used).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Current Subscription",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/subscription",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "subscription"
+              ]
+            },
+            "description": "Returns the current effective subscription. Ensures internal Stripe fields (`stripeCustomerId`, `stripeSubscriptionId`, `stripePriceId`) are NOT exposed publicly."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Subscription payload matches contract without leaking internal Stripe IDs\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.include.all.keys(",
+                  "    \"id\",",
+                  "    \"plan\",",
+                  "    \"planName\",",
+                  "    \"billingInterval\",",
+                  "    \"status\",",
+                  "    \"hasPaidAccess\",",
+                  "    \"isTrialing\",",
+                  "    \"cancelAtPeriodEnd\",",
+                  "    \"provider\",",
+                  "    \"hasStripeSubscription\",",
+                  "    \"canReactivate\",",
+                  "    \"isDevelopmentOnly\"",
+                  "  );",
+                  "  pm.expect(body.data).to.not.have.property(\"stripeCustomerId\");",
+                  "  pm.expect(body.data).to.not.have.property(\"stripeSubscriptionId\");",
+                  "  pm.expect(body.data).to.not.have.property(\"stripePriceId\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Subscription History (Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/subscription/history?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "subscription",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Integer >= 1 (default 1)"
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Allowed values: 10, 25, or 50 (default 10)"
+                }
+              ]
+            },
+            "description": "Returns paginated subscription history for the authenticated user using public projections (no internal Stripe IDs)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Subscription history payload matches contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data.subscriptions).to.be.an(\"array\");",
+                  "  pm.expect(body.data.pagination).to.include.all.keys(\"page\", \"limit\", \"totalItems\", \"totalPages\");",
+                  "  pm.expect(body.data.pagination.page).to.eql(1);",
+                  "  pm.expect(body.data.pagination.limit).to.eql(10);",
+                  "",
+                  "  body.data.subscriptions.forEach((sub) => {",
+                  "    pm.expect(sub).to.not.have.property(\"stripeCustomerId\");",
+                  "    pm.expect(sub).to.not.have.property(\"stripeSubscriptionId\");",
+                  "    pm.expect(sub).to.not.have.property(\"stripePriceId\");",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Subscription History (Invalid Limit) [NEGATIVE]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/subscription/history?page=1&limit=15",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "subscription",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "15"
+                }
+              ]
+            },
+            "description": "Verifies `subscriptionHistoryQuerySchema` rejects `limit` values outside `[10, 25, 50]` with HTTP `400`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 Bad Request\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"Validation error matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Invalid pagination parameters\");",
+                  "  pm.expect(body.errors).to.be.an(\"array\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Stripe Checkout Session [TEST MODE / MANUAL]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/billing/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "checkout"
+              ]
+            },
+            "description": "**Manual / Stripe Test Mode only.**\nCreates a Stripe Customer (if absent) and Checkout Session using server-side `STRIPE_PRO_MONTHLY_PRICE_ID`.\n\n- Strictly accepts only `{ plan: 'PRO' | 'BUSINESS', billingInterval: 'MONTHLY' | 'ANNUAL' }`.\n- Does NOT charge a card or grant paid access until Stripe sends a verified webhook (`checkout.session.completed`).\n- If Stripe keys/prices are not configured on the deployed server, safely returns `503` (`STRIPE_NOT_CONFIGURED` or `PRICE_NOT_CONFIGURED`).\n- If user already has an active/trialing subscription, returns `409 SUBSCRIPTION_CONFLICT`.\n- Saves `sessionId` to `{{checkoutSessionId}}` and `checkoutUrl` to `{{lastCheckoutUrl}}` when `201` is returned.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan\": \"PRO\",\n  \"billingInterval\": \"MONTHLY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201 (configured), 409 (already subscribed), or 503 (Stripe not configured)\", () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409, 503]);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test(\"Checkout session payload matches contract\", () => {",
+                  "    pm.expect(body.success).to.eql(true);",
+                  "    pm.expect(body.message).to.eql(\"Stripe Checkout session created\");",
+                  "    pm.expect(body.data.sessionId).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(body.data.checkoutUrl).to.be.a(\"string\").and.include(\"http\");",
+                  "    pm.expect(body.data.plan).to.eql(\"PRO\");",
+                  "    pm.expect(body.data.billingInterval).to.eql(\"MONTHLY\");",
+                  "",
+                  "    pm.collectionVariables.set(\"checkoutSessionId\", body.data.sessionId);",
+                  "    pm.collectionVariables.set(\"lastCheckoutUrl\", body.data.checkoutUrl);",
+                  "  });",
+                  "} else if (pm.response.code === 503) {",
+                  "  pm.test(\"Returns safe Stripe configuration error code\", () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect([\"STRIPE_NOT_CONFIGURED\", \"PRICE_NOT_CONFIGURED\"]).to.include(body.code);",
+                  "  });",
+                  "} else if (pm.response.code === 409) {",
+                  "  pm.test(\"Returns SUBSCRIPTION_CONFLICT\", () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.code).to.eql(\"SUBSCRIPTION_CONFLICT\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Checkout (Reject Extra Client Fields) [NEGATIVE]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/billing/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "checkout"
+              ]
+            },
+            "description": "Verifies `createCheckoutSchema` uses Zod `.strict()` and rejects client-supplied pricing/Stripe fields with HTTP `400`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan\": \"PRO\",\n  \"billingInterval\": \"MONTHLY\",\n  \"priceId\": \"price_tampered\",\n  \"amount\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 Bad Request\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"Rejects unknown fields with validation error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Invalid checkout payload\");",
+                  "  pm.expect(body.errors).to.be.an(\"array\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel Subscription [MODIFIES DATA / MANUAL]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/billing/subscription/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "subscription",
+                "cancel"
+              ]
+            },
+            "description": "**Modifies subscription state when user has a paid subscription.**\n- Body (strict Zod): `{ \"immediate\": false }` (schedules period-end cancellation) or `{ \"immediate\": true }` (cancels immediately).\n- For a fresh FREE test user created during automated runs, expects `404 SUBSCRIPTION_NOT_FOUND`.\n- For an active/trialing paid user, expects `200` (or `409 SUBSCRIPTION_CONFLICT` if already scheduled for period-end cancellation).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"immediate\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404 (no paid sub), 200 (canceled), or 409 (already scheduled)\", () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 404, 409]);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 404) {",
+                  "  pm.test(\"Returns SUBSCRIPTION_NOT_FOUND for FREE user\", () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.code).to.eql(\"SUBSCRIPTION_NOT_FOUND\");",
+                  "  });",
+                  "} else if (pm.response.code === 200) {",
+                  "  pm.test(\"Cancellation payload matches contract\", () => {",
+                  "    pm.expect(body.success).to.eql(true);",
+                  "    pm.expect(body.data.subscription).to.be.an(\"object\");",
+                  "    pm.expect([\"period_end\", \"immediate\"]).to.include(body.data.cancellationType);",
+                  "  });",
+                  "} else if (pm.response.code === 409) {",
+                  "  pm.test(\"Returns SUBSCRIPTION_CONFLICT\", () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.code).to.eql(\"SUBSCRIPTION_CONFLICT\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reactivate Subscription [MODIFIES DATA / MANUAL]",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/subscription/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "subscription",
+                "reactivate"
+              ]
+            },
+            "description": "**Modifies subscription state when user has a paid subscription scheduled for period-end cancellation.** No request body required.\n- For a FREE test user, expects `404 SUBSCRIPTION_NOT_FOUND`.\n- For an active/trialing subscription NOT scheduled to cancel, expects `409 REACTIVATION_NOT_SUPPORTED`.\n- For a subscription scheduled for period-end cancellation, expects `200` with `{ subscription }`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404 (no paid sub), 200 (reactivated), or 409 (not scheduled)\", () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 404, 409]);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 404) {",
+                  "  pm.test(\"Returns SUBSCRIPTION_NOT_FOUND for FREE user\", () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.code).to.eql(\"SUBSCRIPTION_NOT_FOUND\");",
+                  "  });",
+                  "} else if (pm.response.code === 200) {",
+                  "  pm.test(\"Reactivation payload matches contract\", () => {",
+                  "    pm.expect(body.success).to.eql(true);",
+                  "    pm.expect(body.message).to.eql(\"Subscription reactivated successfully\");",
+                  "    pm.expect(body.data.subscription).to.be.an(\"object\");",
+                  "  });",
+                  "} else if (pm.response.code === 409) {",
+                  "  pm.test(\"Returns REACTIVATION_NOT_SUPPORTED\", () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.code).to.eql(\"REACTIVATION_NOT_SUPPORTED\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Legacy Dev-Only Subscription Activation (Disabled) [NEGATIVE]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/billing/subscription",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "subscription"
+              ]
+            },
+            "description": "Legacy pre-Stripe dev-only trial activation route (`POST /billing/subscription`).\nAlways disabled in production (`NODE_ENV === 'production'`) and disabled by default in all other environments unless `ALLOW_DEV_BILLING=true`. Expects `403 DEV_BILLING_DISABLED`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan\": \"PRO\",\n  \"billingInterval\": \"MONTHLY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 403 Forbidden (disabled in production/default)\", () => {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns DEV_BILLING_DISABLED error code\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.code).to.eql(\"DEV_BILLING_DISABLED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Stripe Webhooks",
+      "description": "Stripe webhook receiver registered directly in `apps/api/src/app.js` with `express.raw({ type: 'application/json' })` **before** `express.json()` so HMAC signature verification receives the exact unparsed body.\n\n**DO NOT fabricate valid Stripe signatures in Postman.** To test real signed webhook delivery locally or in staging, use the Stripe CLI:\n```sh\nstripe listen --forward-to localhost:5000/billing/webhook\n# Copy the printed whsec_... into apps/api/.env as STRIPE_WEBHOOK_SECRET\nstripe trigger checkout.session.completed\nstripe trigger customer.subscription.updated\nstripe trigger invoice.paid\nstripe trigger invoice.payment_failed\n```\n\nFor deployed Render testing (`https://linkfork.onrender.com/billing/webhook`), configure a **Test Mode** webhook endpoint in the Stripe Dashboard subscribed to: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.trial_will_end`.",
+      "item": [
+        {
+          "name": "Stripe Webhook (Missing Signature) [NEGATIVE]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/billing/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "webhook"
+              ]
+            },
+            "description": "Sends a raw JSON payload without a `Stripe-Signature` header. Verifies the backend rejects unsigned requests immediately with `400 INVALID_WEBHOOK_SIGNATURE`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_test_missing_sig\",\n  \"object\": \"event\",\n  \"type\": \"invoice.paid\",\n  \"data\": {\n    \"object\": {}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 Bad Request\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"Rejects missing Stripe-Signature header\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.code).to.eql(\"INVALID_WEBHOOK_SIGNATURE\");",
+                  "  pm.expect(body.message).to.eql(\"Missing Stripe-Signature header\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stripe Webhook (Invalid Signature) [NEGATIVE / MANUAL CLI]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Stripe-Signature",
+                "value": "t=1700000000,v1=invalid_test_signature_do_not_bypass",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/billing/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "webhook"
+              ]
+            },
+            "description": "Sends a deliberately invalid `Stripe-Signature` header to verify cryptographic verification fails closed.\n- Returns `400 INVALID_WEBHOOK_SIGNATURE` when `STRIPE_WEBHOOK_SECRET` and `STRIPE_SECRET_KEY` are configured.\n- Returns `503 STRIPE_WEBHOOK_NOT_CONFIGURED` or `STRIPE_NOT_CONFIGURED` if webhook env vars are unset.\n\nUse Stripe CLI (`stripe listen` / `stripe trigger`) for real signed webhook tests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_test_invalid_sig\",\n  \"object\": \"event\",\n  \"type\": \"checkout.session.completed\",\n  \"data\": {\n    \"object\": {}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 (invalid signature) or 503 (Stripe webhook not configured)\", () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 503]);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.success).to.eql(false);",
+                  "",
+                  "if (pm.response.code === 400) {",
+                  "  pm.test(\"Rejects invalid signature\", () => {",
+                  "    pm.expect(body.code).to.eql(\"INVALID_WEBHOOK_SIGNATURE\");",
+                  "    pm.expect(body.message).to.eql(\"Invalid Stripe webhook signature\");",
+                  "  });",
+                  "} else {",
+                  "  pm.test(\"Reports missing Stripe webhook configuration\", () => {",
+                  "    pm.expect([\"STRIPE_WEBHOOK_NOT_CONFIGURED\", \"STRIPE_NOT_CONFIGURED\"]).to.include(body.code);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Cleanup & Unauthorized Checks",
+      "description": "Runs last so the full collection executes logically end-to-end:\n1. Deletes ONLY the test URL created in folder 3 (`{{createdUrlId}}`) while still authenticated, and verifies `404`.\n2. Logs out via `POST /auth/logout`.\n3. Verifies protected routes reject unauthenticated / invalid-token requests with `401`.",
+      "item": [
+        {
+          "name": "Delete URL (Invalid ObjectId) [NEGATIVE]",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls/not-a-valid-object-id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "not-a-valid-object-id"
+              ]
+            },
+            "description": "Verifies `urlIdSchema` rejects malformed MongoDB ObjectIds with HTTP `400 Invalid URL ID format` before querying MongoDB."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 Bad Request\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns Invalid URL ID format error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Invalid URL ID format\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete URL (Not Found) [NEGATIVE]",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls/{{invalidObjectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "{{invalidObjectId}}"
+              ]
+            },
+            "description": "Attempts to delete a valid 24-hex MongoDB ObjectId (`{{invalidObjectId}}`) that does not exist (or is not owned by the caller). Expects HTTP `404 URL not found`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404 Not Found\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns URL not found error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"URL not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Created URL [DESTRUCTIVE / CLEANUP]",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls/{{createdUrlId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "{{createdUrlId}}"
+              ]
+            },
+            "description": "**Destructive (scoped strictly to the URL created by this collection run).**\nAtomically removes child `Click` records and deletes `{{createdUrlId}}` scoped to the authenticated `userId` inside a Prisma transaction. Verifies `{ id, originalUrl, shortCode }` is returned."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Delete response matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.message).to.eql(\"URL deleted successfully\");",
+                  "  pm.expect(body.data.id).to.eql(pm.collectionVariables.get(\"createdUrlId\"));",
+                  "  pm.expect(body.data.shortCode).to.eql(pm.collectionVariables.get(\"shortCode\"));",
+                  "  pm.expect(body.data.originalUrl).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify Deleted URL Returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls/{{createdUrlId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls",
+                "{{createdUrlId}}"
+              ]
+            },
+            "description": "Confirms the URL deleted in the previous request is no longer accessible."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404 Not Found\", () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns URL not found\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"URL not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout (Clear Auth Cookie)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Clears the `token` cookie and returns `{ success: true, message: 'Logout successful' }`.\n\n**Known backend defect:** `auth.controller.js` calls `res.clearCookie('token')` without passing matching `{ httpOnly, secure, sameSite }` options. In strict browsers against HTTPS production (`secure: true`), the cookie may not be cleared."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 OK\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Logout response matches controller contract\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.message).to.eql(\"Logout successful\");",
+                  "});",
+                  "",
+                  "pm.test(\"Set-Cookie header clears token\", () => {",
+                  "  const setCookieHeaders = pm.response.headers.all()",
+                  "    .filter((h) => h.key.toLowerCase() === \"set-cookie\")",
+                  "    .map((h) => h.value);",
+                  "  const cleared = setCookieHeaders.find((c) => c.startsWith(\"token=;\"));",
+                  "  pm.expect(cleared, \"Set-Cookie should clear token cookie\").to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unauthorized: GET /auth/me (After Logout) [SECURITY]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Verifies `GET /auth/me` returns `401 Authentication required` immediately after `POST /auth/logout` (without disabling cookies — also catches cookie-clearing bugs)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401 Unauthorized\", () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    console.error(\"Possible cookie-clearing bug: res.clearCookie('token') omitted httpOnly/secure/sameSite options.\");",
+                  "  }",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns Authentication required error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Authentication required\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unauthorized: GET /auth/me (Invalid JWT Cookie) [SECURITY]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "token=invalid.jwt.token",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Exercises the `jwt.verify` catch branch in `auth.middleware.js` with a malformed token. Expects `401 Invalid or expired token`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401 Unauthorized\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns Invalid or expired token error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Invalid or expired token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Unauthorized: GET /urls (No Cookie) [SECURITY]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/urls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "urls"
+              ]
+            },
+            "description": "Verifies `GET /urls` requires authentication when no cookies are sent."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401 Unauthorized\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns Authentication required error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Authentication required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Unauthorized: GET /clicks (No Cookie) [SECURITY]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/clicks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "clicks"
+              ]
+            },
+            "description": "Verifies `GET /clicks` requires authentication when no cookies are sent."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401 Unauthorized\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns Authentication required error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Authentication required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Unauthorized: GET /analytics/geography (No Cookie) [SECURITY]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/geography",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "geography"
+              ]
+            },
+            "description": "Verifies `GET /analytics/geography` requires authentication when no cookies are sent."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401 Unauthorized\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns Authentication required error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Authentication required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Unauthorized: GET /billing/subscription (No Cookie) [SECURITY]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/subscription",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "billing",
+                "subscription"
+              ]
+            },
+            "description": "Verifies `GET /billing/subscription` requires authentication when no cookies are sent."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401 Unauthorized\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns Authentication required error\", () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql(\"Authentication required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -76,7 +76,7 @@ model Click {
   region      String?
   city        String?
 
-  url Url @relation(fields: [urlId], references: [id])
+  url Url @relation(fields: [urlId], references: [id], onDelete: Cascade)
 
   @@index([urlId, createdAt])
 }

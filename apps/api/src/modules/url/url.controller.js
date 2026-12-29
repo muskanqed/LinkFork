@@ -2,6 +2,65 @@
 const urlService = require("./url.service");
 const { paginationSchema } = require("./url.validation");
 
+const mapPrismaError = (error, fallbackMessage) => {
+  if (error?.statusCode) {
+    return {
+      statusCode: error.statusCode,
+      message: error.message,
+      code: error.code,
+      meta: error.meta,
+    };
+  }
+
+  if (error?.name === "ZodError") {
+    return {
+      statusCode: 400,
+      message: error.issues?.[0]?.message || "Invalid request payload",
+    };
+  }
+
+  switch (error?.code) {
+    case "P2023":
+      return {
+        statusCode: 400,
+        message: "Invalid URL ID format",
+      };
+    case "P2025":
+      return {
+        statusCode: 404,
+        message: "URL not found",
+      };
+    case "P2014":
+      return {
+        statusCode: 409,
+        message: "Cannot delete URL because related records exist",
+      };
+    default:
+      return {
+        statusCode: 500,
+        message: fallbackMessage,
+      };
+  }
+};
+
+const sendUrlError = (res, error, fallbackMessage) => {
+  const mapped = mapPrismaError(error, fallbackMessage);
+  const response = {
+    success: false,
+    message: mapped.message,
+  };
+
+  if (mapped.code) {
+    response.code = mapped.code;
+  }
+
+  if (mapped.meta) {
+    Object.assign(response, mapped.meta);
+  }
+
+  return res.status(mapped.statusCode).json(response);
+};
+
 const createUrl = async (req, res) => {
   try {
     const url = await urlService.createUrl(req.body, req.userId);
@@ -63,10 +122,7 @@ const getUrlById = async (req, res) => {
   } catch (error) {
     console.error(error);
 
-    return res.status(error.statusCode || 400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendUrlError(res, error, "Failed to fetch URL");
   }
 };
 
@@ -86,10 +142,7 @@ const updateUrl = async (req, res) => {
   } catch (error) {
     console.error(error);
 
-    return res.status(error.statusCode || 400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendUrlError(res, error, "Failed to update URL");
   }
 };
 
@@ -108,10 +161,7 @@ const deleteUrl = async (req, res) => {
   } catch (error) {
     console.error(error);
 
-    return res.status(error.statusCode || 400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendUrlError(res, error, "Failed to delete URL");
   }
 };
 

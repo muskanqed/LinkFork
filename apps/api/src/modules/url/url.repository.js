@@ -53,17 +53,45 @@ const updateUrl = async (id, data) => {
   })
 }
 
-const deleteUrl = async (id) => {
-  return prisma.url.delete({
-    where: {
-      id
-    },
-    select: {
-      id: true,
-      originalUrl: true,
-      shortCode: true
+const deleteUrl = async (id, userId) => {
+  return prisma.$transaction(async (tx) => {
+    const existingUrl = await tx.url.findFirst({
+      where: {
+        id,
+        userId,
+      },
+      select: {
+        id: true,
+        originalUrl: true,
+        shortCode: true,
+      },
+    });
+
+    if (!existingUrl) {
+      return null;
     }
-  })
+
+    // Delete dependent clicks first so Prisma's required Click -> Url relation
+    // does not raise P2014 on MongoDB and no orphaned click records remain.
+    await tx.click.deleteMany({
+      where: {
+        urlId: id,
+      },
+    });
+
+    const result = await tx.url.deleteMany({
+      where: {
+        id,
+        userId,
+      },
+    });
+
+    if (result.count === 0) {
+      return null;
+    }
+
+    return existingUrl;
+  });
 }
 
 const findByUserIdPaginated = async (userId, skip, limit) => {

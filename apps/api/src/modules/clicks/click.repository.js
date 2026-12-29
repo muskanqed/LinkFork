@@ -33,7 +33,6 @@ const getAllUserClicks = async (userId) => {
             _count: {
                 select: {
                     clicks: true,
-                    clicks: { orderBy: { createdAt: "desc" } },
                 }
             }
         },

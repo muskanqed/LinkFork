@@ -4,9 +4,24 @@ const billingService = require("../billing/billing.service");
 
 const urlRepository = require("./url.repository");
 const {
+  urlIdSchema,
   createUrlSchema,
   updateUrlSchema,
 } = require("./url.validation");
+
+const validateUrlId = (id) => {
+  const result = urlIdSchema.safeParse(id);
+
+  if (!result.success) {
+    const error = new Error(
+      result.error.issues[0]?.message || "Invalid URL ID format"
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return result.data;
+};
 
 const createUrl = async (data, userId) => {
   const validatedData = createUrlSchema.parse(data);
@@ -27,7 +42,8 @@ const getUrls = async (userId) => {
 };
 
 const getUrlById = async (id, userId) => {
-  const url = await urlRepository.findById(id);
+  const validId = validateUrlId(id);
+  const url = await urlRepository.findById(validId);
 
   if (!url || url.userId !== userId) {
     const error = new Error("URL not found");
@@ -40,7 +56,8 @@ const getUrlById = async (id, userId) => {
 };
 
 const updateUrl = async (id, data, userId) => {
-  const existingUrl = await urlRepository.findById(id);
+  const validId = validateUrlId(id);
+  const existingUrl = await urlRepository.findById(validId);
 
   if (!existingUrl || existingUrl.userId !== userId) {
     const error = new Error("URL not found");
@@ -50,21 +67,22 @@ const updateUrl = async (id, data, userId) => {
 
   const validatedData = updateUrlSchema.parse(data);
 
-  return urlRepository.updateUrl(id, {
+  return urlRepository.updateUrl(validId, {
     originalUrl: validatedData.originalUrl,
   });
 };
 
 const deleteUrl = async (id, userId) => {
-  const existingUrl = await urlRepository.findById(id);
+  const validId = validateUrlId(id);
+  const deletedUrl = await urlRepository.deleteUrl(validId, userId);
 
-  if (!existingUrl || existingUrl.userId !== userId) {
+  if (!deletedUrl) {
     const error = new Error("URL not found");
     error.statusCode = 404;
     throw error;
   }
 
-  return urlRepository.deleteUrl(id);
+  return deletedUrl;
 };
 
 const getUrlsPagination = async (userId, page, limit) => {
