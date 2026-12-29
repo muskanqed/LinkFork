@@ -13,7 +13,55 @@ const redirectRoutes = require("./modules/redirect/redirect.route");
 
 const app = express();
 
-app.use(cors());
+const normalizeOrigin = (value) => {
+  if (typeof value !== "string") {
+    return "";
+  }
+  return value.trim().replace(/\/+$/, "");
+};
+
+const getAllowedOrigins = () => {
+  const origins = new Set();
+  const clientUrl = normalizeOrigin(process.env.CLIENT_URL);
+  if (clientUrl) {
+    origins.add(clientUrl);
+  }
+
+  const extraOrigins = process.env.CORS_ORIGINS || "";
+  for (const item of extraOrigins.split(",")) {
+    const normalized = normalizeOrigin(item);
+    if (normalized) {
+      origins.add(normalized);
+    }
+  }
+
+  if (process.env.NODE_ENV !== "production") {
+    origins.add("http://localhost:3000");
+  }
+
+  return origins;
+};
+
+const corsOptions = {
+  origin(origin, callback) {
+    // Allow non-browser / server-to-server requests without an Origin header (e.g. Stripe webhooks, curl)
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    const allowedOrigins = getAllowedOrigins();
+    if (allowedOrigins.has(normalizeOrigin(origin))) {
+      return callback(null, true);
+    }
+
+    return callback(null, false);
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
+app.use(cors(corsOptions));
 
 // Stripe webhook must receive the exact raw request body for signature verification.
 // Register before express.json() consumes or modifies the payload.
