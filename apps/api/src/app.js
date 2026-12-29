@@ -26,11 +26,33 @@ app.use(express.json());
 app.use(cookieParser());
 
 
-app.get("/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "LinkFork API is running",
-  });
+app.get("/health", async (req, res) => {
+  try {
+    // Check whether MongoDB is reachable through Prisma.
+    await prisma.$runCommandRaw({ ping: 1 });
+
+    return res.status(200).json({
+      success: true,
+      status: "healthy",
+      services: {
+        api: "operational",
+        database: "connected",
+      },
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("Health check failed:", error.message);
+
+    return res.status(503).json({
+      success: false,
+      status: "unhealthy",
+      services: {
+        api: "operational",
+        database: "disconnected",
+      },
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
 app.use("/auth", authRoutes);
