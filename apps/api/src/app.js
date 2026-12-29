@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
+const prisma = require("./config/db")
 
 const authRoutes = require("./modules/auth/auth.routes");
 const urlRoutes = require("./modules/url/url.routes");
