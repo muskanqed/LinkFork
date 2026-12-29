@@ -95,26 +95,34 @@ export const GeoDistribution = ({
       )}
 
       {!isLoading && isError && (
-        <div className={styles.geoStateBox} role="alert">
-          <div className={`${styles.geoStateIcon} ${styles.geoStateIconError}`}>
-            <AlertIcon />
+        <div className={styles.geoStateBox} role={isUpgradeRequired ? "status" : "alert"}>
+          <div
+            className={`${styles.geoStateIcon} ${
+              isUpgradeRequired ? "" : styles.geoStateIconError
+            }`}
+          >
+            {isUpgradeRequired ? <GlobeIcon /> : <AlertIcon />}
           </div>
           <p className={styles.geoStateTitle}>
-            Unable to load geographic data
+            {isUpgradeRequired
+              ? "Geographic analytics requires an upgrade"
+              : "Unable to load geographic data"}
           </p>
           <p className={styles.geoStateText}>
             {error?.message ||
               "An unexpected error occurred while fetching geographic analytics."}
           </p>
           <div className={styles.geoStateActions}>
-            <button
-              type="button"
-              className={styles.geoRetryBtn}
-              onClick={() => refetch()}
-              disabled={isFetching}
-            >
-              {isFetching ? "Retrying..." : "Retry"}
-            </button>
+            {!isUpgradeRequired && (
+              <button
+                type="button"
+                className={styles.geoRetryBtn}
+                onClick={() => refetch()}
+                disabled={isFetching}
+              >
+                {isFetching ? "Retrying..." : "Retry"}
+              </button>
+            )}
             {isUpgradeRequired && (
               <Link href="/billing" className={styles.geoUpgradeLink}>
                 View plans

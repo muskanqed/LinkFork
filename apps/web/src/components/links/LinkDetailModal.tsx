@@ -11,12 +11,14 @@ interface LinkDetailModalProps {
   isOpen: boolean;
   urlId: string | null;
   onClose: () => void;
+  onDeleteSuccess?: (message: string) => void;
 }
 
 export function LinkDetailModal({
   isOpen,
   urlId,
   onClose,
+  onDeleteSuccess,
 }: LinkDetailModalProps) {
   // Always invoke hook with fallback to keep React hooks order stable
   const { link, shortUrl, totalClicks, isLoading, error, refetch } =
@@ -96,10 +98,14 @@ export function LinkDetailModal({
   }, [isOpen, editing, deleting, onClose]);
 
   const handleCopy = () => {
-    if (!shortUrl) return;
-    navigator.clipboard.writeText(shortUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (!shortUrl || !navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(shortUrl)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {});
   };
 
   if (!isOpen || !urlId) return null;
@@ -506,8 +512,9 @@ export function LinkDetailModal({
         isOpen={deleting}
         url={link || null}
         onClose={() => setDeleting(false)}
-        onSuccess={() => {
+        onSuccess={(message) => {
           setDeleting(false);
+          onDeleteSuccess?.(message);
           onClose();
         }}
       />

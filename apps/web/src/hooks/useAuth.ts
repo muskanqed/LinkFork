@@ -48,7 +48,9 @@ export function useLogin() {
         queryClient.setQueryData(authKeys.user, response.data.user);
       }
       queryClient.invalidateQueries({ queryKey: authKeys.user });
+      queryClient.invalidateQueries({ queryKey: ["urls"] });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["billing"] });
       router.push("/dashboard");
     },
   });
@@ -65,8 +67,11 @@ export function useSignup() {
         queryClient.setQueryData(authKeys.user, response.data.user);
       }
       queryClient.invalidateQueries({ queryKey: authKeys.user });
-      // Following existing application flow: redirect to /login after successful signup
-      router.push("/login");
+      queryClient.invalidateQueries({ queryKey: ["urls"] });
+      queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["billing"] });
+      // Backend /auth/signup sets the HTTP-only auth cookie directly
+      router.push("/dashboard");
     },
   });
 }

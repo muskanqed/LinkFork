@@ -76,7 +76,13 @@ export default function LoginPage() {
           <div className={styles.field}>
             <div className={styles.labelRow}>
               <label className={styles.label}>Password</label>
-              <a href="#" className={styles.forgotPassword}>Forgot password?</a>
+              <span
+                className={styles.forgotPassword}
+                style={{ opacity: 0.55, cursor: "not-allowed" }}
+                title="Password reset is not yet available"
+              >
+                Forgot password?
+              </span>
             </div>
             <div className={styles.inputWrapper}>
               <input
@@ -129,7 +135,13 @@ export default function LoginPage() {
 
         <div className={styles.divider}>OR</div>
 
-        <button className={styles.googleButton}>
+        <button
+          type="button"
+          className={styles.googleButton}
+          disabled
+          title="Google sign-in is not yet configured on the backend"
+          style={{ opacity: 0.6, cursor: "not-allowed" }}
+        >
           <svg width="18" height="18" viewBox="0 0 24 24">
             <path
               fill="#4285F4"

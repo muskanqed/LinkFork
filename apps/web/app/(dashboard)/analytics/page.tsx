@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import styles from "./analytics.module.css";
+import { ApiError } from "@/lib/api";
 import { KpiCard } from "@/components/analytics/KpiCard";
 import { GeoDistribution } from "@/components/analytics/GeoDistribution";
 import { TopLinksTable, TopLinkItem } from "@/components/analytics/TopLinksTable";
@@ -43,7 +44,11 @@ export default function AnalyticsPage() {
     data: geoData = [],
     isLoading: isGeoLoading,
     isError: isGeoError,
+    error: geoError,
   } = useGeographicAnalytics();
+
+  const isGeoUpgradeRequired =
+    geoError instanceof ApiError && geoError.status === 403;
 
   const countryOptions = useMemo(() => {
     const list = [{ value: "all", label: "All countries" }];
@@ -159,7 +164,7 @@ export default function AnalyticsPage() {
             value={selectedCountry}
             onChange={(e) => setSelectedCountry(e.target.value)}
             aria-label="Filter by country"
-            disabled={isGeoLoading}
+            disabled={isGeoLoading || isGeoUpgradeRequired}
           >
             {countryOptions.map((o) => (
               <option key={o.value} value={o.value}>
@@ -209,11 +214,13 @@ export default function AnalyticsPage() {
         />
         <KpiCard
           label="Top country"
-          value={topCountryValue}
+          value={isGeoUpgradeRequired ? "Pro+" : topCountryValue}
           subtitle={
-            isGeoError
-              ? "Geographic analytics unavailable"
-              : "Highest click volume"
+            isGeoUpgradeRequired
+              ? "Included on Pro & Business plans"
+              : isGeoError
+                ? "Geographic analytics unavailable"
+                : "Highest click volume"
           }
           icon="country"
           isLoading={isGeoLoading}

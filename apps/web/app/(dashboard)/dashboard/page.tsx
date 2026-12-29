@@ -49,15 +49,12 @@ const CustomTooltip = ({ active, payload, label }: CustomTooltipProps) => {
   return null;
 };
 
-type Period = "7D" | "30D" | "90D" | "1Y";
-const PERIODS: Period[] = ["7D", "30D", "90D", "1Y"];
-
 export default function DashboardPage() {
-  const [period, setPeriod] = useState<Period>("30D");
   const [detailUrlId, setDetailUrlId] = useState<string | null>(null);
 
   const { data: user } = useCurrentUser();
-  const { urls, totalLinks, totalClicks, isLoading } = useUrlsWithClicks();
+  const { urls, totalLinks, totalClicks, isLoading, isError, error, refetch } =
+    useUrlsWithClicks();
 
   const handleOpenDetail = (id: string) => {
     setDetailUrlId(id);
@@ -93,16 +90,8 @@ export default function DashboardPage() {
       }));
   }, [urls]);
 
-  // Chart data based on top links click distribution
+  // Chart data based on top links click distribution (real backend totals)
   const chartData = useMemo(() => {
-    if (topLinks.length === 0) {
-      return [
-        { name: "Day 1", clicks: 0 },
-        { name: "Day 2", clicks: 0 },
-        { name: "Day 3", clicks: 0 },
-        { name: "Day 4", clicks: 0 },
-      ];
-    }
     return topLinks.map((tl) => ({
       name: tl.shortCode,
       clicks: tl.clicks,
@@ -147,6 +136,41 @@ export default function DashboardPage() {
       </div>
 
       {/* ── KPI cards ── */}
+      {isError && !isLoading && (
+        <div
+          role="alert"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "1rem",
+            padding: "0.875rem 1.25rem",
+            borderRadius: "12px",
+            border: "1px solid color-mix(in srgb, #dc2626 35%, transparent)",
+            background: "color-mix(in srgb, #dc2626 10%, transparent)",
+            color: "#b91c1c",
+            fontSize: "0.9rem",
+          }}
+        >
+          <span>{error?.message || "Failed to load dashboard metrics."}</span>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            style={{
+              padding: "0.4rem 0.9rem",
+              borderRadius: "8px",
+              border: "1px solid currentColor",
+              background: "transparent",
+              color: "inherit",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className={styles.kpiGrid}>
         {/* Total clicks */}
         <div className={styles.kpiCard}>
@@ -231,23 +255,48 @@ export default function DashboardPage() {
             <div>
               <h2 className={styles.chartTitle}>Top Links Click Distribution</h2>
               <p className={styles.chartSubtitle}>
-                Verified click performance for your top links.
+                All-time verified click totals for your top links.
               </p>
             </div>
             <div className={styles.periodToggle}>
-              {PERIODS.map((p) => (
-                <button
-                  key={p}
-                  className={`${styles.periodBtn} ${period === p ? styles.periodBtnActive : ""
-                    }`}
-                  onClick={() => setPeriod(p)}
-                >
-                  {p}
-                </button>
-              ))}
+              <span
+                className={`${styles.periodBtn} ${styles.periodBtnActive}`}
+                title="Date-range timeseries filtering is not yet exposed by the backend API"
+              >
+                All time
+              </span>
             </div>
           </div>
           <div className={styles.chartArea}>
+            {isLoading ? (
+              <div
+                style={{
+                  height: "280px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "var(--muted)",
+                  fontSize: "0.9rem",
+                }}
+              >
+                Loading click distribution…
+              </div>
+            ) : chartData.length === 0 ? (
+              <div
+                style={{
+                  height: "280px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "var(--muted)",
+                  fontSize: "0.9rem",
+                  textAlign: "center",
+                  padding: "0 1rem",
+                }}
+              >
+                No click distribution data yet. Create a link to start tracking clicks.
+              </div>
+            ) : (
             <ResponsiveContainer width="100%" height={280}>
               <AreaChart
                 data={chartData}
@@ -293,6 +342,7 @@ export default function DashboardPage() {
                 />
               </AreaChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 

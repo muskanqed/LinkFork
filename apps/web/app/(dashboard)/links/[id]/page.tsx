@@ -25,10 +25,14 @@ export default function LinkDetailPage({ params }: PageProps) {
   const [deleting, setDeleting] = useState(false);
 
   const handleCopy = () => {
-    if (!shortUrl) return;
-    navigator.clipboard.writeText(shortUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (!shortUrl || !navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(shortUrl)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {});
   };
 
   if (isLoading) {
@@ -205,7 +209,7 @@ export default function LinkDetailPage({ params }: PageProps) {
         isOpen={deleting}
         url={link}
         onClose={() => setDeleting(false)}
-        onSuccess={() => router.push("/links")}
+        onSuccess={() => router.push("/links?deleted=1")}
       />
     </div>
   );

@@ -1,35 +1,32 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { useCurrentUser } from "@/hooks/useAuth";
+import { SHORT_URL_BASE } from "@/lib/urls-api";
 import styles from "./settings.module.css";
 
+function getDomainFromBase(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  }
+}
+
 export default function SettingsPage() {
-  const { data: user } = useCurrentUser();
-  const [name, setName] = useState(user?.name || "Alex Morgan");
-  const [email, setEmail] = useState(user?.email || "alex@linkfork.io");
-  const [workspace, setWorkspace] = useState("LinkFork");
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    if (user?.name) setName(user.name);
-    if (user?.email) setEmail(user.email);
-  }, [user]);
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
-  };
+  const { data: user, isLoading } = useCurrentUser();
+  const shortDomain = getDomainFromBase(SHORT_URL_BASE);
 
   return (
     <div className={styles.container}>
       <header className={styles.header}>
         <h1 className={styles.title}>Settings</h1>
-        <p className={styles.subtitle}>Manage your account and workspace preferences.</p>
+        <p className={styles.subtitle}>
+          Review your account and workspace details.
+        </p>
       </header>
 
-      <form onSubmit={handleSave} className={styles.sections}>
+      <div className={styles.sections}>
         <div className={styles.grid}>
           {/* Profile */}
           <section className={styles.card}>
@@ -42,7 +39,9 @@ export default function SettingsPage() {
               </div>
               <div>
                 <h2 className={styles.cardTitle}>Profile</h2>
-                <p className={styles.cardDesc}>Update your personal information.</p>
+                <p className={styles.cardDesc}>
+                  Account details from your LinkFork profile.
+                </p>
               </div>
             </div>
 
@@ -53,8 +52,9 @@ export default function SettingsPage() {
                   id="name"
                   type="text"
                   className={styles.input}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  value={isLoading ? "Loading…" : user?.name || ""}
+                  readOnly
+                  aria-readonly="true"
                 />
               </div>
               <div className={styles.fieldGroup}>
@@ -63,10 +63,14 @@ export default function SettingsPage() {
                   id="email"
                   type="email"
                   className={styles.input}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={isLoading ? "Loading…" : user?.email || ""}
+                  readOnly
+                  aria-readonly="true"
                 />
               </div>
+              <p className={styles.hint}>
+                Profile editing is not yet available in the backend API.
+              </p>
             </div>
           </section>
 
@@ -81,7 +85,7 @@ export default function SettingsPage() {
               </div>
               <div>
                 <h2 className={styles.cardTitle}>Workspace</h2>
-                <p className={styles.cardDesc}>Configure your workspace settings.</p>
+                <p className={styles.cardDesc}>Current short link configuration.</p>
               </div>
             </div>
 
@@ -92,20 +96,29 @@ export default function SettingsPage() {
                   id="workspace"
                   type="text"
                   className={styles.input}
-                  value={workspace}
-                  onChange={(e) => setWorkspace(e.target.value)}
-                />
-              </div>
-              <div className={styles.fieldGroup}>
-                <label className={styles.label}>Default domain</label>
-                <input
-                  type="text"
-                  className={styles.input}
-                  value="linkfork.io"
+                  value={
+                    isLoading
+                      ? "Loading…"
+                      : user?.name
+                        ? `${user.name}'s workspace`
+                        : "LinkFork"
+                  }
                   readOnly
                   aria-readonly="true"
                 />
-                <p className={styles.hint}>Custom domains can be added on the Pro plan.</p>
+              </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.label}>Default short link domain</label>
+                <input
+                  type="text"
+                  className={styles.input}
+                  value={shortDomain}
+                  readOnly
+                  aria-readonly="true"
+                />
+                <p className={styles.hint}>
+                  Custom domains are planned for the Business tier.
+                </p>
               </div>
             </div>
           </section>
@@ -125,25 +138,24 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <h2 className={`${styles.cardTitle} ${styles.dangerTitle}`}>Danger zone</h2>
-                  <p className={styles.cardDesc}>Irreversible and destructive actions.</p>
+                  <p className={styles.cardDesc}>
+                    Account deletion is not yet supported by the backend API.
+                  </p>
                 </div>
               </div>
             </div>
             <button
               type="button"
               className={styles.dangerButton}
-              onClick={() => {/* TODO: implement delete flow */}}
+              disabled
+              title="Account deletion endpoint is not yet implemented on the backend"
+              style={{ opacity: 0.6, cursor: "not-allowed" }}
             >
               Delete account
             </button>
           </div>
         </section>
-
-        <div className={styles.saveRow}>
-          {saved && <span className={styles.savedMsg}>✓ Changes saved</span>}
-          <button type="submit" className={styles.saveButton}>Save changes</button>
-        </div>
-      </form>
+      </div>
     </div>
   );
 }

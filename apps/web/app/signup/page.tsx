@@ -30,6 +30,16 @@ export default function SignupPage() {
     e.preventDefault();
     setClientError(null);
 
+    if (formData.fullName.trim().length < 2) {
+      setClientError("Name must be at least 2 characters long");
+      return;
+    }
+
+    if (formData.password.length < 6) {
+      setClientError("Password must be at least 6 characters long");
+      return;
+    }
+
     if (formData.password !== formData.confirmPassword) {
       setClientError("Passwords do not match");
       return;
@@ -41,8 +51,8 @@ export default function SignupPage() {
     }
 
     signupMutation.mutate({
-      name: formData.fullName,
-      email: formData.email,
+      name: formData.fullName.trim(),
+      email: formData.email.trim(),
       password: formData.password,
     });
   };

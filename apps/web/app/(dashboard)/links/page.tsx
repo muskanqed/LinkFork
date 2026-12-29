@@ -136,6 +136,14 @@ function LinksPageContent() {
   // Modals state
   const [editingUrl, setEditingUrl] = useState<UrlItem | null>(null);
   const [deletingUrl, setDeletingUrl] = useState<UrlItem | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const showSuccess = useCallback((message: string) => {
+    setSuccessMessage(message);
+    setTimeout(() => {
+      setSuccessMessage((current) => (current === message ? null : current));
+    }, 4000);
+  }, []);
 
   // Detail Modal state (synced with ?detail=id query param)
   const detailUrlParam = searchParams.get("detail");
@@ -152,7 +160,14 @@ function LinksPageContent() {
       setPageSize(l);
     }
     setDetailUrlId(searchParams.get("detail"));
-  }, [searchParams, page, pageSize]);
+    if (searchParams.get("deleted") === "1") {
+      showSuccess("Link deleted successfully.");
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("deleted");
+      const q = params.toString();
+      router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+    }
+  }, [searchParams, page, pageSize, pathname, router, showSuccess]);
 
   // Gracefully recover when page exceeds totalPages (e.g. after deletion of last item on page)
   useEffect(() => {
@@ -280,12 +295,18 @@ function LinksPageContent() {
 
   // Copy handler
   const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => {
+          setCopiedId(id);
+          setTimeout(() => {
+            setCopiedId((current) => (current === id ? null : current));
+          }, 2000);
+        })
+        .catch(() => {});
+    }
     setActiveMenuId(null);
-    setTimeout(() => {
-      setCopiedId((current) => (current === id ? null : current));
-    }, 2000);
   };
 
   const handleOpenEdit = (url: UrlItem) => {
@@ -325,6 +346,41 @@ function LinksPageContent() {
           Create Link
         </Link>
       </div>
+
+      {successMessage && (
+        <div
+          role="status"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "0.75rem 1rem",
+            borderRadius: "10px",
+            background: "color-mix(in srgb, #10b981 12%, transparent)",
+            border: "1px solid color-mix(in srgb, #10b981 35%, transparent)",
+            color: "#059669",
+            fontSize: "0.9rem",
+            fontWeight: 500,
+          }}
+        >
+          <span>✓ {successMessage}</span>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            aria-label="Dismiss notification"
+            style={{
+              background: "none",
+              border: "none",
+              color: "inherit",
+              cursor: "pointer",
+              fontSize: "1rem",
+              padding: "0 0.25rem",
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* ── Table card ── */}
       <div className={styles.tableCard}>
@@ -707,6 +763,7 @@ function LinksPageContent() {
         isOpen={Boolean(detailUrlId)}
         urlId={detailUrlId}
         onClose={handleCloseDetail}
+        onDeleteSuccess={showSuccess}
       />
 
       <EditUrlModal
@@ -719,6 +776,7 @@ function LinksPageContent() {
         isOpen={Boolean(deletingUrl)}
         url={deletingUrl}
         onClose={() => setDeletingUrl(null)}
+        onSuccess={showSuccess}
       />
     </div>
   );

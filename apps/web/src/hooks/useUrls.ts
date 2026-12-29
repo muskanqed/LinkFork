@@ -18,7 +18,18 @@ import {
   DeleteUrlResponseData,
   PaginatedUrlsData,
 } from "@/lib/urls-api";
+import { ApiError } from "@/lib/api";
 import { analyticsKeys } from "./useAnalytics";
+
+const shouldRetryUrlQuery = (failureCount: number, error: unknown) => {
+  if (
+    error instanceof ApiError &&
+    [400, 401, 403, 404].includes(error.status)
+  ) {
+    return false;
+  }
+  return failureCount < 1;
+};
 
 export const urlKeys = {
   all: ["urls"] as const,
@@ -46,6 +57,7 @@ export function useUrls() {
       return urlsApi.getUrls();
     },
     staleTime: 30 * 1000,
+    retry: shouldRetryUrlQuery,
   });
 }
 
@@ -57,6 +69,7 @@ export function useUrlsPaginated(page: number = 1, limit: number = 10) {
     },
     placeholderData: keepPreviousData,
     staleTime: 30 * 1000,
+    retry: shouldRetryUrlQuery,
   });
 }
 
@@ -84,6 +97,7 @@ export function useUrl(id: string) {
     },
     enabled: Boolean(id),
     staleTime: 30 * 1000,
+    retry: shouldRetryUrlQuery,
   });
 }
 
@@ -103,6 +117,7 @@ export function useUrlClicks(urlId: string = "all") {
     },
     enabled: Boolean(urlId),
     staleTime: 30 * 1000,
+    retry: shouldRetryUrlQuery,
   });
 }
 
@@ -230,6 +245,7 @@ export function useCreateUrl() {
         return [newUrl, ...old];
       });
       queryClient.invalidateQueries({ queryKey: urlKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["billing", "usage"] });
     },
   });
 }
@@ -271,6 +287,7 @@ export function useDeleteUrl() {
       queryClient.invalidateQueries({ queryKey: urlKeys.lists() });
       queryClient.invalidateQueries({ queryKey: urlKeys.clicks() });
       queryClient.invalidateQueries({ queryKey: analyticsKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["billing", "usage"] });
     },
   });
 }

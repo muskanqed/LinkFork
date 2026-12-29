@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ApiError } from "@/lib/api";
 import { useCreateUrl } from "@/hooks/useUrls";
 import { validateUrl } from "@/lib/utils";
 import styles from "./create.module.css";
@@ -77,17 +79,20 @@ export default function CreateLinkPage() {
   const [destination, setDestination] = useState("");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isLimitReached, setIsLimitReached] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const validation = validateUrl(destination, "Destination URL is required.");
     if (!validation.isValid) {
       setError(validation.error || "Invalid destination URL");
+      setIsLimitReached(false);
       return;
     }
 
     const trimmed = destination.trim();
     setError(null);
+    setIsLimitReached(false);
 
     try {
       await createUrlMutation.mutateAsync({
@@ -95,6 +100,9 @@ export default function CreateLinkPage() {
       });
       router.push("/links");
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 403 && err.code === "PLAN_LIMIT_REACHED") {
+        setIsLimitReached(true);
+      }
       const message =
         err instanceof Error ? err.message : "Failed to create short URL";
       setError(message);
@@ -151,7 +159,14 @@ export default function CreateLinkPage() {
               />
             </div>
             {error ? (
-              <p className={styles.fieldError}>{error}</p>
+              <p className={styles.fieldError} role="alert">
+                {error}{" "}
+                {isLimitReached && (
+                  <Link href="/billing" style={{ textDecoration: "underline", color: "var(--primary)" }}>
+                    Upgrade your plan
+                  </Link>
+                )}
+              </p>
             ) : (
               <p className={styles.hint}>
                 Enter the full destination URL you want visitors to reach. A unique 7-character short code will be automatically generated.
@@ -180,37 +195,40 @@ export default function CreateLinkPage() {
 
         {advancedOpen && (
           <div className={styles.advancedBody}>
+            <p className={styles.hint} style={{ margin: 0 }}>
+              UTM parameter storage is not yet supported by the backend API. These fields are disabled until backend support is added.
+            </p>
             <div className={styles.advancedField}>
               <label className={styles.label}>
-                UTM source <span className={styles.optional}>(optional)</span>
+                UTM source <span className={styles.optional}>(coming soon)</span>
               </label>
               <input
                 type="text"
                 className={styles.input}
                 placeholder="e.g. newsletter"
-                disabled={isPending}
+                disabled
               />
             </div>
             <div className={styles.advancedField}>
               <label className={styles.label}>
-                UTM medium <span className={styles.optional}>(optional)</span>
+                UTM medium <span className={styles.optional}>(coming soon)</span>
               </label>
               <input
                 type="text"
                 className={styles.input}
                 placeholder="e.g. email"
-                disabled={isPending}
+                disabled
               />
             </div>
             <div className={styles.advancedField}>
               <label className={styles.label}>
-                UTM campaign <span className={styles.optional}>(optional)</span>
+                UTM campaign <span className={styles.optional}>(coming soon)</span>
               </label>
               <input
                 type="text"
                 className={styles.input}
                 placeholder="e.g. product-launch"
-                disabled={isPending}
+                disabled
               />
             </div>
           </div>

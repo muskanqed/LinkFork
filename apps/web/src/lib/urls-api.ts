@@ -52,8 +52,11 @@ export interface DeleteUrlResponseData {
   shortCode: string;
 }
 
-export const SHORT_URL_BASE =
-  process.env.NEXT_PUBLIC_SHORT_URL_BASE || "http://localhost:5000";
+export const SHORT_URL_BASE = (
+  process.env.NEXT_PUBLIC_SHORT_URL_BASE ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://linkfork.onrender.com"
+).replace(/\/+$/, "");
 
 export function formatShortUrl(shortCode: string): string {
   const base = SHORT_URL_BASE.replace(/\/+$/, "");
@@ -129,7 +132,8 @@ export const urlsApi = {
   },
 
   getClicksByUrlId: async (urlId: string = "all"): Promise<UrlWithClicks[]> => {
-    const response = await apiRequest<ApiResponse<UrlWithClicks[]>>(`/clicks/${urlId}`, {
+    const endpoint = urlId && urlId !== "all" ? `/clicks/${urlId}` : "/clicks";
+    const response = await apiRequest<ApiResponse<UrlWithClicks[]>>(endpoint, {
       method: "GET",
     });
     return response.data;
