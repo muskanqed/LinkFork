@@ -1,11 +1,14 @@
 const authService = require("./auth.service");
 
+const COOKIE_NAME = "token";
+
 const getCookieOptions = () => {
   const isProduction = process.env.NODE_ENV === "production";
   return {
     httpOnly: true,
     secure: isProduction,
     sameSite: isProduction ? "none" : "lax",
+    path: "/",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   };
 };
@@ -14,7 +17,7 @@ const signup = async (req, res) => {
   try {
     const result = await authService.signup(req.body);
 
-    res.cookie("token", result.token, getCookieOptions());
+    res.cookie(COOKIE_NAME, result.token, getCookieOptions());
 
     return res.status(201).json({
       success: true,
@@ -38,7 +41,7 @@ const login = async (req, res) => {
   try {
     const result = await authService.login(req.body);
 
-    res.cookie("token", result.token, getCookieOptions());
+    res.cookie(COOKIE_NAME, result.token, getCookieOptions());
 
     return res.status(200).json({
       success: true,
@@ -78,7 +81,7 @@ const getMe = async (req, res) => {
 
 const logout = async (req, res) => {
   const { maxAge, ...clearOptions } = getCookieOptions();
-  res.clearCookie("token", clearOptions);
+  res.clearCookie(COOKIE_NAME, clearOptions);
 
   return res.status(200).json({
     success: true,

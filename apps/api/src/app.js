@@ -13,30 +13,65 @@ const redirectRoutes = require("./modules/redirect/redirect.route");
 
 const app = express();
 
+const isProduction = () => process.env.NODE_ENV === "production";
+
 const normalizeOrigin = (value) => {
   if (typeof value !== "string") {
     return "";
   }
-  return value.trim().replace(/\/+$/, "");
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (!trimmed || trimmed === "*") {
+    return "";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "";
+    }
+    return parsed.origin;
+  } catch {
+    return "";
+  }
+};
+
+const isLocalhostOrigin = (origin) => {
+  try {
+    const parsed = new URL(origin);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    );
+  } catch {
+    return false;
+  }
 };
 
 const getAllowedOrigins = () => {
   const origins = new Set();
-  const clientUrl = normalizeOrigin(process.env.CLIENT_URL);
-  if (clientUrl) {
-    origins.add(clientUrl);
-  }
+  const prod = isProduction();
+
+  const addOrigin = (raw) => {
+    const normalized = normalizeOrigin(raw);
+    if (!normalized) {
+      return;
+    }
+    if (prod && isLocalhostOrigin(normalized)) {
+      return;
+    }
+    origins.add(normalized);
+  };
+
+  addOrigin(process.env.FRONTEND_URL);
+  addOrigin(process.env.CLIENT_URL);
 
   const extraOrigins = process.env.CORS_ORIGINS || "";
   for (const item of extraOrigins.split(",")) {
-    const normalized = normalizeOrigin(item);
-    if (normalized) {
-      origins.add(normalized);
-    }
+    addOrigin(item);
   }
 
-  if (process.env.NODE_ENV !== "production") {
+  if (!prod) {
     origins.add("http://localhost:3000");
+    origins.add("http://127.0.0.1:3000");
   }
 
   return origins;
@@ -49,8 +84,18 @@ const corsOptions = {
       return callback(null, true);
     }
 
+    const normalized = normalizeOrigin(origin);
+    if (!normalized) {
+      return callback(null, false);
+    }
+
+    const prod = isProduction();
+    if (!prod && isLocalhostOrigin(normalized)) {
+      return callback(null, true);
+    }
+
     const allowedOrigins = getAllowedOrigins();
-    if (allowedOrigins.has(normalizeOrigin(origin))) {
+    if (allowedOrigins.has(normalized)) {
       return callback(null, true);
     }
 
